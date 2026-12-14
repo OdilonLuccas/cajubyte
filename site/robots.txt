@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://cajubyte.com.br/sitemap.xml

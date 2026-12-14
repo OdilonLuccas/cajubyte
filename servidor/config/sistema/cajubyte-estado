@@ -1,0 +1,12 @@
+#!/bin/bash
+# A cada 5 min: manda ao robô "Consulta pelo WhatsApp" (n8n) os dados que só o servidor sabe (discos, backup, temperatura…).
+S=$(cat /root/.cajubyte-estado-segredo 2>/dev/null) || exit 0
+disco(){ df -h --output=pcent,avail "$1" | tail -1 | awk '{print $1" usado ("$2" livres)"}'; }
+t=$(cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null | sort -n | tail -1)
+jq -n --arg backup "$(head -1 /srv/cajubyte/ULTIMO-BACKUP.txt 2>/dev/null)" --arg saude "$(cat /srv/cajubyte/ULTIMA-SAUDE.txt 2>/dev/null)" \
+  --arg atualizacoes "$(tail -1 /srv/cajubyte/ULTIMAS-ATUALIZACOES.txt 2>/dev/null | sed 's/.*— //')" \
+  --arg disco_sistema "$(disco /)" --arg disco_dados "$(disco /srv/dados)" --arg memoria "$(free -h | awk '/^Mem/{print $3" de "$2}')" \
+  --arg temperatura "${t:+$((t/1000))°C}" --arg ligado "há $(uptime -p | sed 's/up //;s/days\?/dias/;s/hours\?/h/;s/minutes\?/min/')" \
+  --arg programas "$(docker ps --filter label=com.docker.compose.project=cajubyte -q | wc -l)" \
+  '{backup:$backup,saude:$saude,atualizacoes:$atualizacoes,disco_sistema:$disco_sistema,disco_dados:$disco_dados,memoria:$memoria,temperatura:$temperatura,ligado:$ligado,programas:$programas}' |
+  curl -fsS -m 20 -o /dev/null -H "X-Segredo: $S" -H 'Content-Type: application/json' -d @- http://127.0.0.1:5678/webhook/cajubyte-estado || true

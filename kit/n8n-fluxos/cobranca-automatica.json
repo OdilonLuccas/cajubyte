@@ -1,0 +1,247 @@
+{
+  "id": "mPoZeRLnRcFWhmWx",
+  "name": "Cajubyte – Cobrança automática (MODELO)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 💰 Cobrança no automático\nTodo dia às 9h (seg–sáb) lê a planilha de cobranças e manda lembrete 3 dias antes, no dia, 3 e 7 dias depois do vencimento. Quem tem **pago = SIM** não recebe nada.\nNo fim manda um resumo para o dono.\n\nPlanilha modelo: `modelos/cobrancas-modelo.csv`.\nCredenciais: **Google Sheets** e **WAHA API**.\n⚠️ Mensagens educadas: cobrança abusiva é proibida (CDC art. 42).",
+        "width": 480,
+        "height": 290,
+        "color": 5
+      },
+      "id": "45d4033b-2b27-46cd-bfc9-11328affa277",
+      "name": "Nota 1cbf",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -340
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1-6"
+            }
+          ]
+        }
+      },
+      "id": "3d088f02-2f60-4ce0-95af-666a4c32fe13",
+      "name": "Seg a sáb 9h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ====== PREENCHA AQUI ======\nreturn [{ json: {\n  empresa: 'Loja Exemplo',\n  waha_url: 'http://waha:3000', waha_sessao: 'default',\n  whatsapp_dono: '5579999999999@c.us',\n  planilha_id: 'COLE_AQUI_O_ID_DA_PLANILHA',\n  aba: 'Cobrancas',  // colunas: cliente | whatsapp | descricao | valor | vencimento (dd/mm/aaaa) | pago (SIM/NÃO) | link_pagamento\n  pix: 'contato@lojaexemplo.com.br',\n  mensagens: {\n    '-3': 'Olá, {cliente}! 😊 Lembrete amigável: {descricao} no valor de R$ {valor} vence em {vencimento}.\\nPix: {pix} {link}',\n    '0':  'Olá, {cliente}! Hoje ({vencimento}) é o vencimento de {descricao} – R$ {valor}.\\nPix: {pix} {link}\\nSe já pagou, desconsidere. 🙏',\n    '3':  'Olá, {cliente}. Não identificamos o pagamento de {descricao} (R$ {valor}), vencido em {vencimento}. Aconteceu algo? Podemos ajudar a resolver. 🤝\\nPix: {pix} {link}',\n    '7':  'Olá, {cliente}. {descricao} (R$ {valor}) está em aberto desde {vencimento}. Por favor, entre em contato para combinarmos o pagamento.',\n  },\n}}];"
+      },
+      "id": "45f6b3e9-a319-496d-b8ca-23f29378fc2b",
+      "name": "⚙️ CONFIG",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.planilha_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.aba }}"
+        },
+        "options": {}
+      },
+      "id": "6a5f4cfc-a28a-437d-8818-7f572e453261",
+      "name": "Ler planilha",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Calcula quantos dias faltam/passaram e escolhe a mensagem certa.\nconst cfg = $('⚙️ CONFIG').first().json;\nconst hoje = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' })); hoje.setHours(0,0,0,0);\nconst out = [];\nfor (const it of $input.all()) {\n  const r = it.json;\n  if (/^s/i.test(String(r.pago || ''))) continue;           // já pago\n  const [dd, mm, aa] = String(r.vencimento || '').split('/').map(Number);\n  if (!dd || !mm || !aa) continue;\n  const venc = new Date(aa, mm - 1, dd);\n  const dias = Math.round((hoje - venc) / 864e5);           // negativo = falta, positivo = atrasado\n  const modelo = cfg.mensagens[String(dias)];\n  if (!modelo) continue;\n  const fone = String(r.whatsapp || '').replace(/\\D/g, '');\n  if (fone.length < 10) continue;\n  // a planilha pode entregar número (320.5) ou texto (\"320,50\" / \"1.320,50\")\n  const num = typeof r.valor === 'number' ? r.valor : Number(String(r.valor).replace(/[^\\d,.-]/g, '').replace(/\\.(?=\\d{3}(\\D|$))/g, '').replace(',', '.'));\n  if (!num) continue;\n  const valor = num.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });\n  const texto = modelo.replace('{cliente}', r.cliente).replace('{descricao}', r.descricao || 'sua parcela')\n    .replace('{valor}', valor).replace('{vencimento}', r.vencimento).replace('{pix}', cfg.pix)\n    .replace('{link}', r.link_pagamento ? `\\nLink: ${r.link_pagamento}` : '');\n  out.push({ json: { chat: (fone.startsWith('55') ? fone : '55' + fone) + '@c.us', texto, cliente: r.cliente, valor, dias } });\n}\nreturn out;"
+      },
+      "id": "df298f00-09ab-4103-b1d4-1456dc7de42e",
+      "name": "Escolher quem cobrar hoje",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 20
+      },
+      "id": "c8fbffce-68e4-43fb-b2aa-8333152edc90",
+      "name": "Esperar 20s entre envios",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ],
+      "webhookId": "ff16c0c4-0fb0-4624-bdf8-9f227cfdb6ff"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('⚙️ CONFIG').first().json.waha_url }}/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: $('⚙️ CONFIG').first().json.waha_sessao, chatId: $json.chat, text: $json.texto }) }}",
+        "options": {}
+      },
+      "id": "7f72bb74-7bc7-4692-84c1-b46dcf6bc1d2",
+      "name": "Enviar cobrança",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const itens = $('Escolher quem cobrar hoje').all();\nconst fmt = i => `• ${i.json.cliente} – R$ ${i.json.valor} (${i.json.dias < 0 ? 'vence em ' + (-i.json.dias) + ' dias' : i.json.dias === 0 ? 'vence hoje' : i.json.dias + ' dias de atraso'})`;\nreturn [{ json: { texto: `💰 Cobranças enviadas hoje (${itens.length}):\\n${itens.map(fmt).join('\\n')}\\n\\nLembre de marcar *pago = SIM* na planilha quando receber.` } }];"
+      },
+      "id": "c71db2b2-9ade-45ce-a960-1c46d4f5d449",
+      "name": "Montar resumo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('⚙️ CONFIG').first().json.waha_url }}/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: $('⚙️ CONFIG').first().json.waha_sessao, chatId: $('⚙️ CONFIG').first().json.whatsapp_dono, text: $json.texto }) }}",
+        "options": {}
+      },
+      "id": "39d90f00-7039-4d77-a095-bc1746d8d934",
+      "name": "Resumo para o dono",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Seg a sáb 9h": {
+      "main": [
+        [
+          {
+            "node": "⚙️ CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⚙️ CONFIG": {
+      "main": [
+        [
+          {
+            "node": "Ler planilha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler planilha": {
+      "main": [
+        [
+          {
+            "node": "Escolher quem cobrar hoje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escolher quem cobrar hoje": {
+      "main": [
+        [
+          {
+            "node": "Esperar 20s entre envios",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Esperar 20s entre envios": {
+      "main": [
+        [
+          {
+            "node": "Enviar cobrança",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar cobrança": {
+      "main": [
+        [
+          {
+            "node": "Montar resumo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar resumo": {
+      "main": [
+        [
+          {
+            "node": "Resumo para o dono",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {}
+}

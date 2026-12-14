@@ -1,0 +1,13 @@
+#!/bin/bash
+# Envia uma mensagem para o grupo "Cajubyte · Servidor" no WhatsApp (via WAHA do próprio servidor).
+# Uso: cajubyte-whatsapp "texto"    (ou:  echo "texto" | cajubyte-whatsapp)
+# Se o WhatsApp estiver fora do ar, manda pelo ntfy (reserva) para o aviso não se perder.
+txt="${1:-$(cat)}"
+K=$(cat /root/.waha-key 2>/dev/null); G=$(cat /root/.cajubyte-grupo-whatsapp 2>/dev/null)
+if [ -n "$K" ] && [ -n "$G" ] && jq -n --arg c "$G" --arg t "$txt" '{session:"default",chatId:$c,text:$t}' |
+   curl -fsS -m 30 -o /dev/null -H "X-Api-Key: $K" -H 'Content-Type: application/json' -d @- http://127.0.0.1:3000/api/sendText; then
+  exit 0
+fi
+T=$(cat /root/.ntfy-topic 2>/dev/null)
+[ -n "$T" ] && curl -s -m 20 -o /dev/null -H "Title: Servidor Cajubyte (WhatsApp fora)" -d "$txt" "https://ntfy.sh/$T"
+exit 1

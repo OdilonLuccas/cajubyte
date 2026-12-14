@@ -1,0 +1,26 @@
+- Cajubyte:
+    - Site:
+        - icon: si-googlechrome
+          href: https://cajubyte.com.br
+          description: cajubyte.com.br
+    - Instagram:
+        - icon: si-instagram
+          href: https://instagram.com/
+          description: "@seu.instagram"
+    - Guia do servidor:
+        - icon: si-github
+          href: https://github.com/OdilonLuccas/cajubyte-servidor/blob/main/docs/LEIA-ME.md
+          description: Passo a passo
+- Ferramentas:
+    - Tailscale:
+        - icon: si-tailscale
+          href: https://login.tailscale.com/admin/machines
+          description: Aparelhos da rede
+    - Bitwarden:
+        - icon: si-bitwarden
+          href: https://vault.bitwarden.com
+          description: Pasta Cajubyte/Servidor
+    - Backup no OneDrive:
+        - icon: si-microsoftonedrive
+          href: https://onedrive.live.com
+          description: Cajubyte/Backup-Servidor

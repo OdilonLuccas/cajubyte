@@ -1,0 +1,248 @@
+{
+  "id": "CjbConsultaWpp001",
+  "name": "Cajubyte – Consulta pelo WhatsApp (status do servidor e clientes)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 🤖 Consulta pelo WhatsApp (Cajubyte)\nNo grupo do servidor, mande: **status**, **servidor**, **clientes**, **backup**, **ajuda** ou o **nome de um cliente**.\nA resposta vem em blocos (servidor + um por cliente). A **lista de clientes** e o que aparece no *status* ficam no ⚙️ CONFIG.\n\nO servidor manda discos/backup/temperatura a cada 5 min para o endereço *cajubyte-estado*.\nWAHA: webhook da sessão com o evento **message.any** apontando para *cajubyte-consulta*. Credencial: **WAHA API**.",
+        "width": 560,
+        "height": 320,
+        "color": 5
+      },
+      "id": "42f82cf4-11e4-4d99-b1a9-d2463b9a3107",
+      "name": "Nota 137c",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cajubyte-consulta",
+        "options": {}
+      },
+      "id": "2a6e855a-484c-430c-841f-2127c9583da1",
+      "name": "Mensagem no grupo",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "9493b656-f4eb-4a30-9855-bb83a4d7e277"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cajubyte-estado",
+        "options": {}
+      },
+      "id": "164fda92-0c70-43b4-b003-819ea55e3911",
+      "name": "Estado do servidor",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        220
+      ],
+      "webhookId": "b865dd6a-c6cf-4f69-9465-849e5567aebd"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ====== PREENCHA AQUI (uma vez só: é o robô da CAJUBYTE) ======\nreturn [{ json: {\n  grupo: 'COLE_AQUI_O_ID_DO_GRUPO@g.us',   // só responde neste grupo do WhatsApp\n  waha_url: 'http://waha:3000', waha_sessao: 'default',\n  segredo_webhook: '',      // a mesma senha no fim do endereço do webhook no WAHA (...?segredo=ESTA). Vazio = sem trava (só teste)\n  segredo_estado: 'TROQUE-ESTE-SEGREDO',   // senha que o servidor usa para mandar o \"estado\" (discos, backup) a cada 5 min\n  kuma_url: 'http://monitor:3001', kuma_pagina: 'cajubyte',   // Monitor (Uptime Kuma) e a página pública de situação\n  pcs_url: 'http://localhost:5678/webhook/cajubyte-pcs-painel',  // painel dos PCs (robô Monitoramento dos PCs)\n  glpi_url: 'http://glpi/apirest.php', glpi_app_token: '', glpi_user_token: '',   // vazio = não mostra chamados\n  // ---- A LISTA: o que vem quando você manda \"status\" ----\n  blocos_status: ['servidor', 'clientes'],\n  // ---- CLIENTES: uma linha por cliente. Só preencha o que ele tem (o resto pode ficar vazio). ----\n  //  apelidos  = palavras que você pode mandar no grupo para ver só esse cliente\n  //  sessao    = sessão do WhatsApp dele no WAHA · monitor = começo do nome dos itens dele no Monitor (ex. '[Café]')\n  //  glpi_entidade_id = ID da entidade no GLPI · pcs_chave = chave da empresa no robô dos PCs\n  clientes: [\n    // { nome: 'Café Exemplo', apelidos: ['cafe', 'café'], sessao: 'cafe-exemplo', monitor: '[Café]', glpi_entidade_id: 2, pcs_chave: '' },\n  ],\n  entrada: $input.first().json,\n}}];"
+      },
+      "id": "950b98a3-40d0-43fe-992f-d80169a1b061",
+      "name": "⚙️ CONFIG",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Entende o pedido (estado do servidor ou comando no grupo). Não precisa mexer aqui.\nconst cfg = $('⚙️ CONFIG').first().json; const e = cfg.entrada || {}; const b = e.body || {}; const q = e.query || {};\nconst sem = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();\nif ($('Estado do servidor').isExecuted) {\n  const ok = cfg.segredo_estado && !String(cfg.segredo_estado).startsWith('TROQUE') && (e.headers || {})['x-segredo'] === cfg.segredo_estado;\n  if (ok) { const st = $getWorkflowStaticData('global'); st.estado = { ...b, recebido: Date.now() }; }\n  return [{ json: { tipo: 'estado', ok } }];\n}\nif (cfg.segredo_webhook && q.segredo !== cfg.segredo_webhook) return [];\nconst p = b.payload || {}; if (!String(b.event || '').startsWith('message')) return [];\nconst chats = [p.from, p.to, p.chatId, (p._data || {}).chatId].filter(Boolean).map(String);\nif (!chats.includes(cfg.grupo)) return [];\nconst t = sem(p.body).replace(/^[\\/!#]/, '').replace(/\\s+/g, ' ');\nif (!t || t.length > 40) return [];\nconst nomes = (cfg.clientes || []).map(c => [sem(c.nome), ...(c.apelidos || []).map(sem)]);\nconst acha = x => (cfg.clientes || []).find((c, i) => nomes[i].includes(x));\nlet cmd = null, alvo = null;\nif (['status', 'tudo', 'geral', 'como esta', 'como estao'].includes(t)) cmd = 'status';\nelse if (['servidor', 'server', 'status servidor'].includes(t)) cmd = 'servidor';\nelse if (['clientes', 'status clientes'].includes(t)) cmd = 'clientes';\nelse if (['backup', 'backups'].includes(t)) cmd = 'backup';\nelse if (['ajuda', 'menu', 'comandos', '?', 'oi', 'help'].includes(t)) cmd = 'ajuda';\nelse { const x = t.replace(/^status /, ''); const c = acha(x); if (c) { cmd = 'cliente'; alvo = c.nome; } }\nif (!cmd) return [];\nreturn [{ json: { tipo: 'comando', cmd, alvo } }];"
+      },
+      "id": "8a9f9292-9835-4d8a-a5a6-a1eaf6d81195",
+      "name": "Entender pedido",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.tipo === 'comando' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "89c915ef-da0c-46b6-a4f6-03c5f4036135",
+      "name": "É comando?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('⚙️ CONFIG').first().json.waha_url }}/api/sessions?all=true",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "a67db5f3-c8b6-4c82-ac11-f3d887905ef8",
+      "name": "Situação do WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Busca a situação de tudo e monta a resposta em blocos. Não precisa mexer aqui.\nconst cfg = $('⚙️ CONFIG').first().json; const { cmd, alvo } = $('Entender pedido').first().json;\nconst sessoes = $input.all().map(i => i.json).flatMap(x => Array.isArray(x) ? x : [x]).filter(s => s && s.name);\nconst st = $getWorkflowStaticData('global'); const est = st.estado || null;\nconst get = async (url, h = {}) => { try { return await this.helpers.httpRequest({ url, json: true, timeout: 15000, headers: h }); } catch (e) { return null; } };\nconst ic = ok => ok ? '✅' : '⚠️';\n// Monitor (Uptime Kuma)\nconst pag = await get(`${cfg.kuma_url}/api/status-page/${cfg.kuma_pagina}`); const hb = await get(`${cfg.kuma_url}/api/status-page/heartbeat/${cfg.kuma_pagina}`);\nconst mons = ((pag || {}).publicGroupList || []).flatMap(g => g.monitorList || []).map(m => {\n  const l = ((hb || {}).heartbeatList || {})[m.id] || []; const u = l[l.length - 1] || {};\n  return { nome: m.name, ok: u.status === 1, msg: u.msg || '', up: ((hb || {}).uptimeList || {})[m.id + '_24'] }; });\nconst prefixos = (cfg.clientes || []).map(c => c.monitor).filter(Boolean);\nconst monsServidor = mons.filter(m => !prefixos.some(p => m.nome.startsWith(p)));\nconst sess = nome => sessoes.find(s => s.name === nome);\nconst sessTxt = s => !s ? 'não encontrada' : s.status === 'WORKING' ? 'conectado' : s.status === 'SCAN_QR_CODE' ? 'DESCONECTADO (precisa ler o QR)' : s.status;\nconst quando = ms => { if (!ms) return '?'; const m = Math.round((Date.now() - ms) / 60e3); return m < 60 ? `há ${m} min` : `há ${Math.round(m / 60)} h`; };\nconst blocoServidor = (detalhe) => {\n  const ruins = monsServidor.filter(m => !m.ok); const l = [`🖥️ *SERVIDOR CAJUBYTE* ${ic(!ruins.length && pag)}`];\n  if (!pag) l.push('⚠️ Não consegui falar com o Monitor.');\n  else l.push(ruins.length ? ruins.map(m => `⚠️ ${m.nome}${m.msg ? ' – ' + m.msg : ''}`).join('\\n') : `Programas e endereços: ${monsServidor.length} de ${monsServidor.length} OK`);\n  const w = sess(cfg.waha_sessao); l.push(`💬 WhatsApp: ${sessTxt(w)}`);\n  if (est) { l.push(`💾 Backup: ${est.backup || '?'}`);\n    if (detalhe) l.push(`🩺 Checagem: ${est.saude || '?'}`, `🖴 Sistema: ${est.disco_sistema || '?'} · Dados: ${est.disco_dados || '?'}`,\n                        `🧠 Memória: ${est.memoria || '?'} · 🌡️ CPU: ${est.temperatura || '?'}`, `🔄 Atualizações: ${est.atualizacoes || '?'}`, `⏱️ Ligado ${est.ligado || '?'}`);\n    else l.push(`🖴 Discos: ${est.disco_sistema || '?'} / ${est.disco_dados || '?'} · 🌡️ ${est.temperatura || '?'}`);\n    if (Date.now() - est.recebido > 15 * 60e3) l.push(`⚠️ Dados do servidor de ${quando(est.recebido)}`);\n  } else l.push('⚠️ Ainda não recebi os dados de discos e backup.');\n  if (detalhe) { const q = monsServidor.filter(m => typeof m.up === 'number' && m.up < 0.99); if (q.length) l.push('📉 Quedas 24 h: ' + q.map(m => `${m.nome} ${(m.up * 100).toFixed(1)}%`).join(', ')); }\n  return l.join('\\n'); };\nconst glpiAbertos = async (ent) => { if (!cfg.glpi_app_token || ent == null || ent === '') return null;\n  const r = (m, p, b, h = {}) => this.helpers.httpRequest({ method: m, url: cfg.glpi_url + p, json: true, body: b, timeout: 15000, headers: { 'App-Token': cfg.glpi_app_token, 'Content-Type': 'application/json', ...h } });\n  try { const s = await r('GET', '/initSession', undefined, { Authorization: 'user_token ' + cfg.glpi_user_token }); const H = { 'Session-Token': s.session_token };\n    try { await r('POST', '/changeActiveEntities', { entities_id: Number(ent), is_recursive: true }, H);\n      const t = await r('GET', '/Ticket?range=0-500', undefined, H); return (Array.isArray(t) ? t : []).filter(x => Number(x.status) < 5).length; }\n    finally { await r('GET', '/killSession', undefined, H).catch(() => {}); } } catch (e) { return null; } };\nconst blocoCliente = async (c, detalhe) => {\n  const l = []; let ok = true;\n  if (c.sessao) { const s = sess(c.sessao); const b = s && s.status === 'WORKING'; ok = ok && b; l.push(`${ic(b)} WhatsApp/robô: ${sessTxt(s)}`); }\n  const ms = c.monitor ? mons.filter(m => m.nome.startsWith(c.monitor)) : [];\n  if (ms.length) { const r = ms.filter(m => !m.ok); ok = ok && !r.length; l.push(r.length ? r.map(m => `⚠️ ${m.nome.replace(c.monitor, '').trim()} fora do ar`).join('\\n') : `✅ Sites/sistemas: ${ms.length} OK`); }\n  if (c.pcs_chave) { const p = await get(`${cfg.pcs_url}?acao=dados&chave=${encodeURIComponent(c.pcs_chave)}`);\n    const pcs = (p && p.ok && p.pcs) || null;\n    if (!pcs) l.push('⚠️ PCs: sem resposta do monitoramento');\n    else { const prob = pcs.filter(x => (x.resumo || {}).problema || x.sem_contato); const aten = pcs.filter(x => !prob.includes(x) && (x.resumo || {}).atencao);\n      ok = ok && !prob.length;\n      l.push(prob.length ? `⚠️ PCs com problema: ${prob.map(x => x.pc + (x.sem_contato ? ' (sem sinal)' : '')).join(', ')}` : `✅ PCs: ${pcs.length} sem problema`);\n      if (aten.length && detalhe) l.push(`🟡 Atenção: ${aten.map(x => x.pc).join(', ')}`); } }\n  const ch = await glpiAbertos(c.glpi_entidade_id); if (ch != null) l.push(`${ch ? '🔧' : '✅'} Chamados abertos: ${ch}`);\n  if (!l.length) l.push('(nada configurado para este cliente na lista)');\n  return `🏢 *${c.nome.toUpperCase()}* ${ic(ok)}\\n` + (detalhe ? l.join('\\n') : l.join('\\n')); };\nlet partes = [];\nconst hora = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });\nif (cmd === 'ajuda') partes.push('🤖 *Comandos* (mande no grupo):\\n• *status* – tudo (servidor + clientes)\\n• *servidor* – servidor em detalhe\\n• *clientes* – um bloco por cliente\\n• *backup* – último backup\\n'\n  + ((cfg.clientes || []).length ? '• nome do cliente: ' + cfg.clientes.map(c => `*${(c.apelidos || [])[0] || c.nome}*`).join(', ') : '• (nenhum cliente na lista ainda)'));\nif (cmd === 'backup') partes.push(`💾 *Backup*\\n${est ? est.backup : 'sem dados ainda'}`);\nif (cmd === 'servidor' || (cmd === 'status' && (cfg.blocos_status || []).includes('servidor'))) partes.push(blocoServidor(cmd === 'servidor'));\nif (cmd === 'clientes' || (cmd === 'status' && (cfg.blocos_status || []).includes('clientes'))) {\n  if (!(cfg.clientes || []).length) partes.push('🏢 *CLIENTES*\\nNenhum cliente na lista ainda (⚙️ CONFIG do robô \"Consulta pelo WhatsApp\").');\n  for (const c of cfg.clientes || []) partes.push(await blocoCliente(c, false)); }\nif (cmd === 'cliente') partes.push(await blocoCliente((cfg.clientes || []).find(c => c.nome === alvo), true));\nreturn [{ json: { texto: `🤖 *Consulta Cajubyte* · ${hora}\\n\\n` + partes.join('\\n\\n') } }];"
+      },
+      "id": "e0d93c52-f1f4-43d0-b0f9-c62e92e03613",
+      "name": "Montar resposta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('⚙️ CONFIG').first().json.waha_url }}/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: $('⚙️ CONFIG').first().json.waha_sessao, chatId: $('⚙️ CONFIG').first().json.grupo, text: $json.texto }) }}",
+        "options": {}
+      },
+      "id": "858601f2-4fff-4849-bd1b-da81b513fc75",
+      "name": "Responder no grupo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Mensagem no grupo": {
+      "main": [
+        [
+          {
+            "node": "⚙️ CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Estado do servidor": {
+      "main": [
+        [
+          {
+            "node": "⚙️ CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⚙️ CONFIG": {
+      "main": [
+        [
+          {
+            "node": "Entender pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Entender pedido": {
+      "main": [
+        [
+          {
+            "node": "É comando?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "É comando?": {
+      "main": [
+        [
+          {
+            "node": "Situação do WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Situação do WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Montar resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar resposta": {
+      "main": [
+        [
+          {
+            "node": "Responder no grupo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {}
+}

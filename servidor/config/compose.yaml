@@ -1,0 +1,117 @@
+# Servidor Cajubyte — todos os programas. Pasta no servidor: /srv/cajubyte
+# Acesso só pela rede privada (Tailscale), com https, via Caddy (perfil "tailscale").
+# Portas: painel 443 | n8n 8443 | WhatsApp 8444 | monitor 8445 | cofre 8446 | chamados 8447 | arquivos 8448
+name: cajubyte
+x-base: &base
+  restart: unless-stopped
+  logging: {driver: local, options: {max-size: 10m, max-file: "3"}}
+services:
+  caddy:
+    <<: *base
+    build: ./caddy
+    image: cajubyte-caddy:2
+    profiles: [tailscale]
+    network_mode: host
+    environment: ["TS_HOST=${TS_HOST}", "CF_API_TOKEN=${CF_API_TOKEN}"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./dados/caddy:/data
+      - /var/run/tailscale/tailscaled.sock:/var/run/tailscale/tailscaled.sock
+  painel:
+    <<: *base
+    image: ghcr.io/gethomepage/homepage:latest
+    ports: ["127.0.0.1:3010:3000"]
+    environment:
+      - HOMEPAGE_ALLOWED_HOSTS=${TS_HOST},painel.cajubyte.com.br,127.0.0.1:3010
+      - HOMEPAGE_VAR_HOST=${TS_HOST}
+      - TZ=${TZ}
+    volumes: [./painel:/app/config, /srv/dados:/srv/dados:ro]
+  n8n:
+    <<: *base
+    image: docker.n8n.io/n8nio/n8n:latest
+    ports: ["127.0.0.1:5678:5678"]
+    environment:
+      - TZ=${TZ}
+      - GENERIC_TIMEZONE=${TZ}
+      - N8N_HOST=automacoes.cajubyte.com.br
+      - N8N_PROTOCOL=https
+      - N8N_EDITOR_BASE_URL=https://automacoes.cajubyte.com.br/
+      - WEBHOOK_URL=${N8N_WEBHOOK_URL:-https://automacoes.cajubyte.com.br/}
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY}
+      - N8N_PROXY_HOPS=1
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_RUNNERS_ENABLED=true
+    volumes: [./dados/n8n:/home/node/.n8n]
+  waha:
+    <<: *base
+    image: devlikeapro/waha:latest
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      - TZ=${TZ}
+      - WAHA_API_KEY=${WAHA_API_KEY}
+      - WAHA_DASHBOARD_USERNAME=odilon
+      - WAHA_DASHBOARD_PASSWORD=${WAHA_SENHA_PAINEL}
+      - WAHA_BASE_URL=https://whatsapp.cajubyte.com.br
+      - WHATSAPP_RESTART_ALL_SESSIONS=True
+      - WHATSAPP_DEFAULT_ENGINE=GOWS
+      - WHATSAPP_SWAGGER_ENABLED=False
+    volumes: [./dados/waha:/app/.sessions]
+  monitor:
+    <<: *base
+    image: louislam/uptime-kuma:2
+    ports: ["127.0.0.1:3001:3001"]
+    environment: ["TZ=${TZ}"]
+    volumes: [./dados/uptime-kuma:/app/data]
+  cofre:
+    <<: *base
+    image: vaultwarden/server:latest
+    ports: ["127.0.0.1:8081:80"]
+    environment:
+      - TZ=${TZ}
+      - DOMAIN=https://cofre.cajubyte.com.br
+      - SIGNUPS_ALLOWED=false
+      - INVITATIONS_ALLOWED=true
+      - SHOW_PASSWORD_HINT=false
+      - ADMIN_TOKEN=${VW_ADMIN_TOKEN}
+    volumes: [./dados/vaultwarden:/data]
+  glpi-db:
+    <<: *base
+    image: mariadb:11.4
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+      TZ: ${TZ}
+      MARIADB_DATABASE: glpi
+      MARIADB_USER: glpi
+      MARIADB_PASSWORD: ${GLPI_DB_PASSWORD}
+    volumes: [glpi_db:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      retries: 10
+  glpi:
+    <<: *base
+    image: glpi/glpi:latest
+    depends_on: {glpi-db: {condition: service_healthy}}
+    ports: ["127.0.0.1:8082:80"]
+    environment:
+      TZ: ${TZ}
+      GLPI_DB_HOST: glpi-db
+      GLPI_DB_PORT: 3306
+      GLPI_DB_NAME: glpi
+      GLPI_DB_USER: glpi
+      GLPI_DB_PASSWORD: ${GLPI_DB_PASSWORD}
+    volumes:
+      - glpi_dados:/var/glpi
+      - ./glpi/php-fuso.ini:/usr/local/etc/php/conf.d/zz-fuso.ini:ro
+      - ./glpi/temas:/var/glpi/files/_themes:ro
+      - ./glpi/local_define.php:/var/www/glpi/config/local_define.php:ro
+  arquivos:
+    <<: *base
+    image: filebrowser/filebrowser:latest
+    user: "1000:1000"
+    ports: ["127.0.0.1:8083:80"]
+    volumes:
+      - /srv/dados/arquivos:/srv
+      - ./dados/filebrowser:/database
+      - ./dados/filebrowser-config:/config
+volumes: {glpi_db: {}, glpi_dados: {}}

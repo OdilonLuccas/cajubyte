@@ -1,0 +1,21 @@
+title: Servidor Cajubyte
+description: Painel da Cajubyte TI & Automação
+language: pt-BR
+theme: dark
+color: slate
+headerStyle: boxed
+statusStyle: dot
+hideVersion: true
+favicon: https://cajubyte.com.br/favicon.svg
+useEqualHeights: true
+cardBlur: sm
+target: _blank
+quicklaunch:
+  searchDescriptions: true
+  hideInternetSearch: true
+layout:
+  Atalhos rápidos: {style: row, columns: 4, icon: mdi-lightning-bolt}
+  Trabalho: {style: row, columns: 3, icon: mdi-briefcase}
+  Administração: {style: row, columns: 3, icon: mdi-shield-lock}
+  Cajubyte: {style: row, columns: 3, icon: mdi-store}
+  Ferramentas: {style: row, columns: 3, icon: mdi-tools}

@@ -1,0 +1,18 @@
+#!/bin/bash
+# Toda semana: baixa as versões novas dos programas (sem instalar) e avisa no celular quais têm atualização.
+# Para aplicar: cd /srv/cajubyte && docker compose --profile tailscale up -d   (ou peça ao Claude)
+cd /srv/cajubyte || exit 1
+docker compose --profile tailscale pull -q --ignore-buildable >/dev/null 2>&1
+novos=()
+for c in $(docker compose --profile tailscale ps -q); do
+  nome=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$c")
+  img=$(docker inspect -f '{{.Config.Image}}' "$c")
+  [ "$(docker inspect -f '{{.Image}}' "$c")" != "$(docker image inspect -f '{{.Id}}' "$img" 2>/dev/null)" ] && novos+=("$nome")
+done
+docker image prune -f >/dev/null 2>&1
+msg="nenhuma"; [ ${#novos[@]} -gt 0 ] && msg="${novos[*]}"
+echo "$(date '+%d/%m/%Y %H:%M') — atualizações disponíveis: $msg" > /srv/cajubyte/ULTIMAS-ATUALIZACOES.txt
+[ ${#novos[@]} -gt 0 ] && /usr/local/sbin/cajubyte-whatsapp "🔄 *Atualizações do servidor*
+Há versão nova de: $msg.
+Já está baixada; peça ao Claude para aplicar (leva 1 minuto)."
+exit 0

@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<style>
+  body { font-family: system-ui, sans-serif; color:#12263F; padding: 12px; min-width: 420px; }
+  input { width: 100%; padding: 8px; border:1px solid #ccc; border-radius: 8px; box-sizing: border-box; }
+  button { margin-top: 10px; border:0; border-radius:8px; padding:8px 14px; font-weight:700; background:#12263F; color:#FFF7EC; cursor:pointer; }
+  #msg { margin-top: 10px; font-size: 14px; }
+  small { color:#6b7280; }
+</style></head>
+<body>
+  <h3>Fila de atendimento</h3>
+  <label>Link do painel (com a chave):<br>
+    <input id="painel" placeholder="https://seu-n8n/webhook/fila-atendimento?chave=XXXX"></label>
+  <small>É o mesmo link que abre o painel no navegador.</small><br>
+  <button id="salvar">Salvar e testar</button>
+  <div id="msg"></div>
+  <script src="comum.js"></script>
+  <script src="opcoes.js"></script>
+</body></html>

@@ -1,0 +1,20 @@
+#!/bin/bash
+# Checagem de saúde a cada 30 min: discos (espaço e SMART), temperatura e programas.
+# Avisa o monitor (Uptime Kuma, monitor "Saúde do servidor"); se der problema, o celular recebe alerta.
+systemctl is-active -q cajubyte-backup && exit 0   # durante o backup os programas param de propósito
+problemas=()
+for m in / /srv/dados; do
+  uso=$(df --output=pcent "$m" | tail -1 | tr -dc 0-9)
+  [ "$uso" -ge 85 ] && problemas+=("disco $m ${uso}% cheio")
+done
+for d in $(smartctl --scan | cut -d' ' -f1); do
+  smartctl -H "$d" | grep -qE "PASSED|OK" || problemas+=("disco $d com defeito (SMART)")
+done
+t=$(cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null | sort -n | tail -1)
+[ -n "$t" ] && [ "$t" -ge 85000 ] && problemas+=("CPU quente: $((t/1000))°C")
+ruins=$(docker ps -a --filter label=com.docker.compose.project=cajubyte --format '{{.Names}} {{.Status}}' | grep -vE ' Up ' | grep -v 'unhealthy' ; docker ps --filter health=unhealthy --format '{{.Names}} doente')
+[ -n "$ruins" ] && problemas+=("programas: $(echo $ruins | tr '\n' ' ')")
+if [ ${#problemas[@]} -eq 0 ]; then st=up; msg="tudo OK"; else st=down; msg="${problemas[*]}"; fi
+echo "$(date '+%d/%m/%Y %H:%M') — $msg" > /srv/cajubyte/ULTIMA-SAUDE.txt
+PUSH=$(cat /root/.kuma-push-saude 2>/dev/null)
+[ -n "$PUSH" ] && curl -fsS -m 20 -o /dev/null -G "http://127.0.0.1:3001/api/push/$PUSH" --data-urlencode "status=$st" --data-urlencode "msg=$msg" || true

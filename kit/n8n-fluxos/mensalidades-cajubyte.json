@@ -1,0 +1,354 @@
+{
+  "id": "CjbMensalSuspensa",
+  "name": "Cajubyte – Mensalidades e suspensão",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 💼 Mensalidades da Cajubyte + suspensão automática\nTodo dia às 9h lê a planilha **Clientes** (os clientes da Cajubyte):\n- 3 dias antes e no vencimento: lembrete\n- **5 dias** de atraso: aviso de suspensão\n- **10 dias** de atraso: **desliga os robôs** do cliente (coluna `fluxos`) e avisa\n- Quando você marca **pago = SIM** num cliente suspenso: **religa** tudo e avisa\n\nCredenciais: **WAHA API**, **Google Cajubyte** e **n8n API** (Header Auth `X-N8N-API-KEY`).\nPlanilha modelo: `modelos/clientes-cajubyte-modelo.csv`.\nOs dias e textos ficam no ⚙️ CONFIG.",
+        "width": 520,
+        "height": 320,
+        "color": 5
+      },
+      "id": "efd7cfc7-1e4c-40f9-897b-f1cbb4b8e32c",
+      "name": "Nota a984",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "973f692a-98af-43e6-893b-008829dff9ed",
+      "name": "Todo dia 9h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ====== PREENCHA AQUI (uma vez só – é a cobrança dos clientes da CAJUBYTE) ======\nreturn [{ json: {\n  waha_url: 'http://waha:3000', waha_sessao: 'default',\n  whatsapp_odilon: '5579999999999@c.us',     // recebe o resumo do dia (para o próprio número use o @lid)\n  n8n_url: 'http://localhost:5678',          // o próprio n8n (não mude)\n  planilha_id: 'COLE_AQUI_O_ID_DA_PLANILHA',\n  aba: 'Clientes',  // colunas: cliente | whatsapp | plano | valor | vencimento (dd/mm/aaaa) | pago (SIM/NÃO) | fluxos (ids) | status (ativo/suspenso)\n  pix: 'contato@cajubyte.com.br',\n  dias_aviso: 5,        // aviso de suspensão\n  dias_suspensao: 10,   // desliga os robôs do cliente\n  // ---- avisa a fila e o suporte (GLPI) quem está suspenso ----\n  situacao_url: 'http://localhost:5678/webhook/cajubyte-situacao',  // robô \"Situação dos clientes\" (não mude)\n  situacao_segredo: 'TROQUE-ESTE-SEGREDO',   // o mesmo segredo do robô \"Situação dos clientes\"\n  mensagens: {\n    '-3': 'Olá, {cliente}! 😊 Lembrete: a mensalidade da Cajubyte ({plano}) de R$ {valor} vence em {vencimento}.\\nPix: {pix}',\n    '0':  'Olá, {cliente}! Hoje ({vencimento}) vence a mensalidade da Cajubyte ({plano}) – R$ {valor}.\\nPix: {pix}\\nSe já pagou, desconsidere. 🙏',\n    aviso: 'Olá, {cliente}. A mensalidade da Cajubyte ({plano}, R$ {valor}) está em aberto desde {vencimento}. ⚠️ Para não interromper seus serviços automáticos, regularize em até {faltam} dias.\\nPix: {pix}\\nSe já pagou, me mande o comprovante. 🤝',\n    suspenso: 'Olá, {cliente}. Como a mensalidade de {vencimento} (R$ {valor}) segue em aberto, os serviços automáticos da Cajubyte foram *suspensos*. Seus dados e seu WhatsApp continuam normais. Assim que o pagamento for feito, reativo tudo.\\nPix: {pix}',\n    reativado: 'Olá, {cliente}! ✅ Pagamento confirmado e serviços *reativados*. Obrigado pela confiança!',\n  },\n}}];"
+      },
+      "id": "6f2500e9-d50b-4f7c-9fe3-33cb3c1a4446",
+      "name": "⚙️ CONFIG",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.planilha_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.aba }}"
+        },
+        "options": {}
+      },
+      "id": "b20ddbb6-ebd2-49c1-a486-06ee16ef474e",
+      "name": "Ler planilha",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Decide, para cada cliente, se lembra, avisa, suspende ou reativa.\nconst cfg = $('⚙️ CONFIG').first().json;\nconst hoje = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' })); hoje.setHours(0,0,0,0);\nconst meuId = $workflow.id;\nconst out = [];\nfor (const it of $input.all()) {\n  const r = it.json;\n  if (!r.cliente) continue;\n  const status = String(r.status || 'ativo').toLowerCase();\n  const suspenso = status.includes('suspen');\n  const pago = /^s/i.test(String(r.pago || ''));\n  const fluxos = String(r.fluxos || '').split(/[\\s,;]+/).filter(x => x && x !== meuId);\n  const fone = String(r.whatsapp || '').replace(/\\D/g, '');\n  const chat = fone.length >= 10 ? (fone.startsWith('55') ? fone : '55' + fone) + '@c.us' : '';\n  const num = typeof r.valor === 'number' ? r.valor : Number(String(r.valor).replace(/[^\\d,.-]/g, '').replace(/\\.(?=\\d{3}(\\D|$))/g, '').replace(',', '.'));\n  const valor = (num || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });\n  const [dd, mm, aa] = String(r.vencimento || '').split('/').map(Number);\n  const dias = (dd && mm && aa) ? Math.round((hoje - new Date(aa, mm - 1, dd)) / 864e5) : null;\n  let acao = '', modelo = '', novo_status = '';\n  if (pago) {\n    if (suspenso) { acao = 'reativar'; modelo = cfg.mensagens.reativado; novo_status = 'ativo'; }\n  } else if (!suspenso && dias !== null) {\n    if (dias >= cfg.dias_suspensao) { acao = 'suspender'; modelo = cfg.mensagens.suspenso; novo_status = 'suspenso'; }\n    else if (dias === cfg.dias_aviso) { acao = 'avisar'; modelo = cfg.mensagens.aviso; }\n    else if (cfg.mensagens[String(dias)]) { acao = 'lembrar'; modelo = cfg.mensagens[String(dias)]; }\n  }\n  if (!acao) continue;\n  const texto = modelo.replace('{cliente}', r.cliente).replace('{plano}', r.plano || 'plano').replace('{valor}', valor)\n    .replace('{vencimento}', r.vencimento).replace('{pix}', cfg.pix).replace('{faltam}', cfg.dias_suspensao - cfg.dias_aviso);\n  out.push({ json: { cliente: r.cliente, chat, texto, acao, fluxos, novo_status, dias } });\n}\n// avisa o robô \"Situação dos clientes\": lista completa de quem fica suspenso depois de hoje\n// (a planilha manda: marcar status = suspenso à mão também suspende; pago = SIM reativa)\nconst _norm = (t) => String(t || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');\nconst fica = {};\nfor (const it of $input.all()) if (it.json.cliente) fica[_norm(it.json.cliente)] = String(it.json.status || '').toLowerCase().includes('suspen');\nfor (const o of out) if (o.json.novo_status) fica[_norm(o.json.cliente)] = o.json.novo_status === 'suspenso';\nif (cfg.situacao_url && cfg.situacao_segredo && cfg.situacao_segredo !== 'TROQUE-ESTE-SEGREDO') {\n  const suspensos = $input.all().filter(it => it.json.cliente && fica[_norm(it.json.cliente)]).map(it => String(it.json.cliente));\n  try { await this.helpers.httpRequest({ method: 'POST', url: cfg.situacao_url, json: true, timeout: 8000,\n          body: { segredo: cfg.situacao_segredo, acao: 'definir', suspensos } }); }\n  catch (err) { out.push({ json: { cliente: '⚠️ Situação dos clientes', chat: '', texto: '', acao: 'erro_situacao', fluxos: [], novo_status: '', dias: 0 } }); }\n}\nreturn out;"
+      },
+      "id": "cd0b1a69-a945-4e8f-be18-f629b1012576",
+      "name": "Decidir o que fazer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Um item por robô a ligar/desligar.\nconst out = [];\nfor (const it of $input.all()) {\n  const a = it.json;\n  if (a.acao !== 'suspender' && a.acao !== 'reativar') continue;\n  for (const id of a.fluxos) out.push({ json: { cliente: a.cliente, id, rota: a.acao === 'suspender' ? 'deactivate' : 'activate' } });\n}\nreturn out;"
+      },
+      "id": "c1c9ffc0-e704-4db3-9787-93d88859475e",
+      "name": "Robôs a ligar/desligar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('⚙️ CONFIG').first().json.n8n_url }}/api/v1/workflows/{{ $json.id }}/{{ $json.rota }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "640cf9d2-4d57-4ad0-b694-eacfd22e2854",
+      "name": "Ligar/desligar robô",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        -220
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Só as linhas cujo status muda (suspenso/ativo).\nreturn $input.all().filter(i => i.json.novo_status).map(i => ({ json: { cliente: i.json.cliente, status: i.json.novo_status } }));"
+      },
+      "id": "4483ecaa-51bd-4882-8c97-f4bf1436a9e7",
+      "name": "Status a gravar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('⚙️ CONFIG').first().json.planilha_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('⚙️ CONFIG').first().json.aba }}"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "cliente"
+          ]
+        },
+        "options": {}
+      },
+      "id": "e1ca0391-7a1c-4aff-a5d3-80a053626bfc",
+      "name": "Atualizar planilha",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1120,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 15
+      },
+      "id": "932d31ec-2b11-432f-9398-9c7ca5c0e87f",
+      "name": "Esperar 15s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('⚙️ CONFIG').first().json.waha_url }}/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: $('⚙️ CONFIG').first().json.waha_sessao, chatId: $json.chat, text: $json.texto }) }}",
+        "options": {}
+      },
+      "id": "6b9c5749-510b-48b8-b1f8-32916d3de156",
+      "name": "Mensagem ao cliente",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const nomes = { lembrar: '🔔 lembrete', avisar: '⚠️ aviso de suspensão', suspender: '⛔ SUSPENSO', reativar: '✅ reativado',\n                erro_situacao: 'não consegui avisar a fila/suporte (robô \"Situação dos clientes\" está ligado?)' };\nconst itens = $('Decidir o que fazer').all();\nconst lin = itens.map(i => `• ${i.json.cliente}: ${nomes[i.json.acao]}${i.json.dias > 0 ? ' (' + i.json.dias + ' dias de atraso)' : ''}${i.json.chat || i.json.acao === 'erro_situacao' ? '' : ' – SEM WHATSAPP NA PLANILHA'}`);\nreturn [{ json: { texto: `💼 Mensalidades da Cajubyte – hoje (${itens.length}):\\n${lin.join('\\n')}` } }];"
+      },
+      "id": "29e3adc6-4d49-4185-a5c7-3de1581dc2f3",
+      "name": "Montar resumo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('⚙️ CONFIG').first().json.waha_url }}/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: $('⚙️ CONFIG').first().json.waha_sessao, chatId: $('⚙️ CONFIG').first().json.whatsapp_odilon, text: $json.texto }) }}",
+        "options": {}
+      },
+      "id": "80794f6e-e5ef-49ac-af5e-bb4cbda9b681",
+      "name": "Resumo para o Odilon",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Todo dia 9h": {
+      "main": [
+        [
+          {
+            "node": "⚙️ CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⚙️ CONFIG": {
+      "main": [
+        [
+          {
+            "node": "Ler planilha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler planilha": {
+      "main": [
+        [
+          {
+            "node": "Decidir o que fazer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decidir o que fazer": {
+      "main": [
+        [
+          {
+            "node": "Robôs a ligar/desligar",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Status a gravar",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Esperar 15s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Robôs a ligar/desligar": {
+      "main": [
+        [
+          {
+            "node": "Ligar/desligar robô",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status a gravar": {
+      "main": [
+        [
+          {
+            "node": "Atualizar planilha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Esperar 15s": {
+      "main": [
+        [
+          {
+            "node": "Mensagem ao cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mensagem ao cliente": {
+      "main": [
+        [
+          {
+            "node": "Montar resumo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar resumo": {
+      "main": [
+        [
+          {
+            "node": "Resumo para o Odilon",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {}
+}

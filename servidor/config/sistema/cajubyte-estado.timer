@@ -1,0 +1,7 @@
+[Unit]
+Description=Estado do servidor a cada 5 min (consulta pelo WhatsApp)
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+[Install]
+WantedBy=timers.target

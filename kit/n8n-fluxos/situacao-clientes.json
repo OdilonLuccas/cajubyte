@@ -1,0 +1,135 @@
+{
+  "id": "CjbSituacaoClientes",
+  "name": "Cajubyte – Situação dos clientes (suspensão)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## ⛔ Situação dos clientes\nGuarda **quem está suspenso** por mensalidade atrasada. Quem atualiza é o robô **Mensalidades e suspensão** (a partir da planilha *Clientes*).\nA **fila** e o **suporte (GLPI)** consultam aqui antes de atender.\n\n1. Troque o `segredo` no ⚙️ CONFIG (`openssl rand -hex 16`).\n2. Use o mesmo em `situacao_segredo` nos outros 3 robôs.\n3. Deixe **ativo**.",
+        "width": 480,
+        "height": 280,
+        "color": 5
+      },
+      "id": "9338b10d-6dd6-4256-b8c2-cf9449e673f9",
+      "name": "Nota 0100",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -340
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cajubyte-situacao",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "6e68e9e3-b71f-42ff-ad64-fbfe2ff7559f",
+      "name": "Pedido interno (POST)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "2a995f66-fa0f-5ba7-9e22-c6a268406220"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ====== PREENCHA AQUI (uma vez só) ======\nreturn [{ json: {\n  segredo: 'TROQUE-ESTE-SEGREDO',   // `openssl rand -hex 16`. O MESMO vai em situacao_segredo (mensalidades, fila e suporte GLPI)\n  entrada: $input.first().json,\n}}];"
+      },
+      "id": "c4e0967e-45a0-4e73-b0f0-fa027a0de4f3",
+      "name": "⚙️ CONFIG",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Guarda quem está suspenso (quem manda é o robô de Mensalidades, a partir da planilha Clientes). Não precisa mexer aqui.\nconst cfg = $input.first().json; const b = (cfg.entrada || {}).body || {};\nconst G = $getWorkflowStaticData('global'); G.suspensos = G.suspensos || {};\nconst resp = (o, status = 200) => [{ json: { status, corpo: JSON.stringify(o) } }];\nconst seg = String(cfg.segredo || '');\nif (seg.length < 16 || seg === 'TROQUE-ESTE-SEGREDO' || String(b.segredo || '') !== seg) return resp({ erro: 'segredo inválido' }, 401);\nconst _norm = (t) => String(t || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');\nif (b.acao === 'definir') {\n  const novo = {};\n  for (const nome of (b.suspensos || [])) { const k = _norm(nome); if (k) novo[k] = G.suspensos[k] || { nome: String(nome), desde: new Date().toISOString() }; }\n  G.suspensos = novo; G.atualizado = new Date().toISOString();\n}\nreturn resp({ ok: true, suspensos: Object.keys(G.suspensos), detalhes: Object.values(G.suspensos), atualizado: G.atualizado || null });"
+      },
+      "id": "f497cd19-d21c-4f20-9905-89dd27a883a9",
+      "name": "Situação",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.corpo }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json; charset=utf-8"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "id": "89b32501-f6aa-40e9-b81e-37e84819c1f0",
+      "name": "Responder",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Pedido interno (POST)": {
+      "main": [
+        [
+          {
+            "node": "⚙️ CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⚙️ CONFIG": {
+      "main": [
+        [
+          {
+            "node": "Situação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Situação": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {}
+}

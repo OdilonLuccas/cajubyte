@@ -1,0 +1,53 @@
+# Painel do Servidor Cajubyte. A bolinha ao lado de cada programa mostra se ele está no ar (verde) ou fora (vermelho).
+- Atalhos rápidos:
+    - Abrir chamado:
+        href: https://chamados.cajubyte.com.br/front/ticket.form.php
+        description: Registrar um pedido de suporte
+        icon: mdi-ticket-confirmation-#F6B21A
+    - Execuções dos robôs:
+        href: https://automacoes.cajubyte.com.br/home/executions
+        description: O que os robôs fizeram (e erros)
+        icon: mdi-robot-#F6B21A
+    - Situação do servidor:
+        href: https://monitor.cajubyte.com.br/status/cajubyte
+        description: Página de status (sem login)
+        icon: mdi-heart-pulse-#F6B21A
+    - Pasta de clientes:
+        href: https://arquivos.cajubyte.com.br/files/Clientes/
+        description: Contratos e documentos
+        icon: mdi-folder-account-#F6B21A
+- Trabalho:
+    - Automações (n8n):
+        href: https://automacoes.cajubyte.com.br
+        description: Robôs dos clientes (agenda, cobrança, atendimento)
+        icon: n8n.png
+        siteMonitor: http://n8n:5678/healthz
+    - WhatsApp (WAHA):
+        href: https://whatsapp.cajubyte.com.br
+        description: Números de WhatsApp conectados
+        icon: whatsapp.png
+        siteMonitor: http://waha:3000/ping
+    - Chamados (GLPI):
+        href: https://chamados.cajubyte.com.br
+        description: Pedidos de suporte dos clientes
+        icon: glpi.png
+        siteMonitor: http://glpi:80
+- Administração:
+    - Cofre de senhas:
+        href: https://cofre.cajubyte.com.br
+        description: Vaultwarden (entre pelo app Bitwarden)
+        icon: vaultwarden.png
+        siteMonitor: http://cofre:80/alive
+    - Arquivos:
+        href: https://arquivos.cajubyte.com.br
+        description: Documentos da Cajubyte e dos clientes (HD 1 TB)
+        icon: filebrowser.png
+        siteMonitor: http://arquivos:80/health
+    - Monitor:
+        href: https://monitor.cajubyte.com.br/status/cajubyte
+        description: Situação de tudo + avisos no celular
+        icon: uptime-kuma.png
+        widget:
+          type: uptimekuma
+          url: http://monitor:3001
+          slug: cajubyte

@@ -1,0 +1,126 @@
+{
+  "id": "CjbGlpiAvisos01",
+  "name": "Cajubyte – Avisos do GLPI",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 🔔 Avisos do GLPI → WhatsApp\nO GLPI chama este fluxo quando um chamado é criado, muda de situação, recebe resposta do técnico ou é resolvido.\n- **Odilon** recebe todo chamado novo (com prazo e link).\n- **Cliente** recebe: em atendimento, pendente, respostas públicas do técnico (acompanhamentos não privados) e a solução com o pedido de **nota 1 a 5**.\n\nO GLPI envia os avisos a cada ~1 min (tarefa automática *queuedwebhook*).\n1. Preencha o **⚙️ CONFIG**.\n2. Credencial **WAHA API** no nó de envio.\n3. No GLPI, os webhooks apontam para `http://n8n:5678/webhook/glpi-evento?tipo=...` (criados pelo `configurar_glpi.py`).",
+        "width": 560,
+        "height": 340,
+        "color": 5
+      },
+      "id": "a9888f45-cafd-4e0c-8af9-ed7a82dba6d1",
+      "name": "Nota ab17",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "glpi-evento",
+        "options": {}
+      },
+      "id": "74c07103-d4b5-44a1-a24b-3760a418c47b",
+      "name": "Aviso do GLPI",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "0e00efab-433e-5a5f-9b9d-6d040311d60a"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ====== PREENCHA AQUI ======\nreturn [{ json: {\n  glpi_url: 'http://glpi/apirest.php',        // API do GLPI (dentro do Docker)\n  glpi_app_token: 'COLE_AQUI_O_APP_TOKEN',     // GLPI > Configurar > Geral > API > cliente da API\n  glpi_user_token: 'COLE_AQUI_O_USER_TOKEN',   // token do usuário n8n-robo\n  glpi_usuario_robo: 'n8n-robo',\n  glpi_link: 'http://127.0.0.1:8090',          // endereço do GLPI no navegador (vai no aviso ao Odilon)\n  waha_url: 'http://waha:3000', waha_sessao: 'default',\n  whatsapp_odilon: '5579999999999@c.us',\n  somente_numeros: [],   // MODO TESTE: ex. ['5579999998888'] => só atende esses números. Vazio = todos\n  // ---- SEGURANÇA (obrigatório em produção) ----\n  segredo_webhook: '',      // senha do endereço: coloque a mesma no fim da URL do webhook no WAHA (...?segredo=ESTA-SENHA). Vazio = sem trava (só teste)\n  numero_da_empresa: '',    // número do WhatsApp DESTA empresa (ex. '5579999999999'). Mensagem que chegar por outro número é ignorada\n  // ---- SUSPENSÃO (cliente com mensalidade atrasada) ----\n  situacao_url: 'http://localhost:5678/webhook/cajubyte-situacao',  // robô \"Situação dos clientes\" (não mude)\n  situacao_segredo: 'TROQUE-ESTE-SEGREDO',   // o mesmo segredo do robô \"Situação dos clientes\"\n  segredo_glpi: '',          // senha dos avisos do GLPI (a mesma de GLPI_WEBHOOK_SEGREDO no configurar_glpi.py). Vazio = sem trava (só teste)\n  formulario_max_por_hora: 5,    // chamados pelo formulário vindos do mesmo lugar (IP) por hora\n  formulario_max_por_numero: 3,  // chamados pelo formulário para o mesmo telefone por dia\n  msg_suspenso: 'Olá! O suporte da Cajubyte para a *{empresa}* está temporariamente suspenso por pendência na mensalidade. Assim que for regularizado, voltamos a atender normalmente. Dúvidas sobre o pagamento? Responda aqui que o Odilon fala com você. 🤝',\n  // palavra-chave → tipo de problema (nome igual ao do GLPI)\n  categorias: [\n    { chaves: ['impressora', 'imprim', 'scanner', 'digitaliz'], nome: 'Impressora' },\n    { chaves: ['internet', 'wifi', 'wi-fi', 'rede', 'roteador', 'sem sinal'], nome: 'Internet e rede (Wi-Fi)' },\n    { chaves: ['e-mail', 'email', 'outlook', 'gmail'], nome: 'E-mail' },\n    { chaves: ['senha', 'login', 'acesso', 'bloquead'], nome: 'Senha e acesso' },\n    { chaves: ['vírus', 'virus', 'hacker', 'invadi', 'golpe', 'phishing'], nome: 'Vírus e segurança' },\n    { chaves: ['backup', 'cópia', 'copia de seguranca'], nome: 'Backup' },\n    { chaves: ['não liga', 'nao liga', 'tela preta'], nome: 'Computador não liga' },\n    { chaves: ['lento', 'travando', 'trava', 'demorando'], nome: 'Computador lento ou travando' },\n    { chaves: ['whatsapp', 'robô', 'robo', 'automação', 'automacao'], nome: 'WhatsApp e robôs (automação)' },\n    { chaves: ['site', 'instagram', 'google'], nome: 'Site e redes sociais' },\n    { chaves: ['instalar', 'instalação', 'instalacao', 'programa', 'sistema'], nome: 'Programas e sistemas' },\n  ],\n  urgente: ['urgente', 'parad', 'sem internet', 'não liga', 'nao liga', 'vírus', 'virus', 'invadi'],\n  entrada: $input.first().json, wpp: !!(($input.first().json.body || {}).payload) }}];"
+      },
+      "id": "523d57ba-a913-4986-8df4-302fdc6387a2",
+      "name": "⚙️ CONFIG",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Transforma o aviso do GLPI em mensagens de WhatsApp. Não precisa mexer aqui.\nconst cfg = { ...$('⚙️ CONFIG').first().json };\nconst w = $('Aviso do GLPI').first().json;\nconst tipo = (w.query || {}).tipo || 'Ticket';\nconst b = w.body || {}; const ev = b.event; const it = b.item || {};\n// trava: só o GLPI (com a senha certa) pode chamar este robô\nif (cfg.segredo_glpi && String((w.query || {}).segredo || '') !== String(cfg.segredo_glpi)) return [];\nif (!/^\\d+$/.test(String(it.id || ''))) return [];\nconst st = $getWorkflowStaticData('global'); st.status = st.status || {};\n\nconst _req = (cfg, method, path, body, extra = {}) => this.helpers.httpRequest({\n  method, url: cfg.glpi_url + path, json: true, body,\n  headers: { 'App-Token': cfg.glpi_app_token, 'Content-Type': 'application/json', ...extra } });\nconst _sess = await _req(cfg, 'GET', '/initSession', undefined, { Authorization: 'user_token ' + cfg.glpi_user_token });\nconst api = (m, p, b) => _req(cfg, m, p, b, { 'Session-Token': _sess.session_token });\nconst lista = async (p) => { try { const r = await api('GET', p); return Array.isArray(r) ? r : []; } catch (e) { return []; } };\nconst fechar = () => api('GET', '/killSession').catch(() => {});\nawait api('POST', '/changeActiveEntities', { entities_id: 0, is_recursive: true });\nconst html2txt = (h) => String(h || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#0?39;/g, \"'\")\n  .replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/p>/gi, '\\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')\n  .replace(/\\n{3,}/g, '\\n\\n').trim();\nconst txt2html = (t) => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\\n/g, '<br>');\nconst quando = (d) => d ? `${d.slice(8, 10)}/${d.slice(5, 7)} às ${d.slice(11, 16)}` : '';\n\nconst saida = [];\nconst contatos = async (tid) => {\n  const out = [];\n  for (const tu of (await lista(`/Ticket/${tid}/Ticket_User`)).filter(x => x.type === 1)) {\n    try { const u = await api('GET', `/User/${tu.users_id}`);\n      const chat = u.phone2 || (u.mobile ? String(u.mobile).replace(/\\D/g, '') + '@c.us' : '');\n      if (chat && u.name !== cfg.glpi_usuario_robo) out.push({ chat, id: u.id, nome: u.realname || '' });\n    } catch (err) {}\n  }\n  return out;\n};\ntry {\n  const robo = (await lista(`/User?searchText[name]=${cfg.glpi_usuario_robo}`)).find(x => x.name === cfg.glpi_usuario_robo) || {};\n  if (tipo === 'Ticket') {\n    const id = it.id, s = (it.status || {}).id, antes = st.status[id] ?? 1;  // sem registro = tratava como novo\n    st.status[id] = s;\n    const tk = await api('GET', `/Ticket/${id}`);\n    it.name = tk.name; it.entity = { name: (await api('GET', `/Entity/${tk.entities_id}`).catch(() => ({}))).name || '' };  // textos vêm do GLPI, não de quem chamou\n    const pelo_robo = (it.user_editor || {}).username === cfg.glpi_usuario_robo;\n    if (ev === 'new') {\n      saida.push({ chat: cfg.whatsapp_odilon, texto: `🆕 *Chamado #${id}* – ${(it.entity || {}).name || ''}\\n${it.name}` +\n        (tk.time_to_own ? `\\n⏱️ 1ª resposta até ${quando(tk.time_to_own)}` : '') + `\\n${cfg.glpi_link}/front/ticket.form.php?id=${id}` });\n      if ((it.user_recipient || {}).username !== cfg.glpi_usuario_robo)\n        for (const c of await contatos(id)) saida.push({ chat: c.chat, texto: `📋 Abrimos o chamado *#${id}*: _${it.name}_.\\nVocê pode mandar detalhes respondendo aqui.` });\n    } else if (ev === 'update' && antes !== s && !pelo_robo) {\n      let msg = '';\n      if ([2, 3].includes(s) && ![2, 3].includes(antes)) msg = `👨‍💻 Seu chamado *#${id}* (_${it.name}_) está em atendimento.`;\n      if (s === 4) msg = `⏸️ Seu chamado *#${id}* está *pendente* (aguardando retorno, peça ou agenda). Avisamos quando andar.`;\n      if (msg) for (const c of await contatos(id)) saida.push({ chat: c.chat, texto: msg });\n    }\n  } else if (tipo === 'ITILFollowup' && ev === 'new') {\n    const f = await api('GET', `/ITILFollowup/${it.id}`);\n    if (f.itemtype === 'Ticket' && !f.is_private && f.users_id !== robo.id) {\n      const cs = await contatos(f.items_id);\n      if (!cs.some(c => c.id === f.users_id))\n        for (const c of cs) saida.push({ chat: c.chat, texto: `💬 *Resposta no chamado #${f.items_id}:*\\n${html2txt(f.content)}\\n\\n_Para responder, é só escrever aqui._` });\n    }\n  } else if (tipo === 'ITILSolution' && ev === 'new') {\n    const so = await api('GET', `/ITILSolution/${it.id}`);\n    if (so.itemtype === 'Ticket')\n      for (const c of await contatos(so.items_id)) saida.push({ chat: c.chat, texto:\n        `✅ *Chamado #${so.items_id} resolvido!*\\n${html2txt(so.content)}\\n\\nDe *1 a 5*, que nota você dá para o atendimento? Responda só com o número.\\nSe o problema continuar, é só escrever aqui que reabrimos.` });\n  }\n} finally { await fechar(); }\nreturn saida.map(j => ({ json: j }));"
+      },
+      "id": "26d6c266-1c8d-4630-a546-d04863a5c213",
+      "name": "Montar mensagens",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('⚙️ CONFIG').first().json.waha_url }}/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: $('⚙️ CONFIG').first().json.waha_sessao, chatId: $json.chat, text: $json.texto }) }}",
+        "options": {}
+      },
+      "id": "680a7243-5699-486f-8f15-a4c02d4f8042",
+      "name": "Enviar WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Aviso do GLPI": {
+      "main": [
+        [
+          {
+            "node": "⚙️ CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⚙️ CONFIG": {
+      "main": [
+        [
+          {
+            "node": "Montar mensagens",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar mensagens": {
+      "main": [
+        [
+          {
+            "node": "Enviar WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {}
+}

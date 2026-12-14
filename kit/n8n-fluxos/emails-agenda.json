@@ -1,0 +1,239 @@
+{
+  "id": "CjbEmailsAgenda01",
+  "name": "Cajubyte – E-mails da agenda (MODELO)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## ✉️📅 E-mails da agenda (com convite para o calendário)\nA cada 15 min olha a planilha da agenda e manda por e-mail (pelo **Carteiro**):\n• **confirmação** assim que o horário entra na planilha (com convite .ics);\n• **lembrete** X horas antes;\n• aviso de **remarcação** ou **cancelamento** quando o status muda.\n\nFunciona junto com o robô da agenda no WhatsApp (mesma planilha) ou sozinho.\nPrecisa da coluna **email**. Credencial: **Google Sheets**.",
+        "width": 560,
+        "height": 330,
+        "color": 5
+      },
+      "id": "b23bd46f-0e23-46d0-af62-afe44e7f33fd",
+      "name": "Nota 1a59",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/15 7-22 * * *"
+            }
+          ]
+        }
+      },
+      "id": "b6f38f79-9b27-419a-8f9c-cecef9a29033",
+      "name": "A cada 15 min",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ====== PREENCHA AQUI (uma cópia por empresa) ======\nreturn [{ json: {\n  empresa_id: 'cafe-exemplo',           // o mesmo id da empresa no ⚙️ CONFIG do Carteiro\n  chave: 'TROQUE-ESTA-CHAVE',           // a mesma chave dessa empresa no Carteiro\n  carteiro_url: 'http://localhost:5678/webhook/cajubyte-carteiro',\n  planilha_id: 'COLE_AQUI_O_ID_DA_PLANILHA',\n  aba: 'Agenda',   // colunas: data | hora | nome | email | servico | status (a mesma planilha do robô da agenda no WhatsApp)\n                   // opcionais: profissional, duracao_min. O robô cria: email_confirmacao_em | email_lembrete_em | email_status\n  enviar: { confirmacao: true, lembrete: true, remarcar: true, cancelado: true },\n  horas_lembrete: 24,     // lembrete X horas antes do horário\n  duracao_min: 60,        // duração padrão (para o convite da agenda)\n  orientacoes: 'Chegue com 10 minutos de antecedência.',   // '' = não mostra\n  somente_emails: [],     // MODO TESTE: ex. ['seu@email.com']. Vazio = todos\n}}];"
+      },
+      "id": "d7023645-06ae-4a33-b52e-20f17d77ae4f",
+      "name": "⚙️ CONFIG",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('⚙️ CONFIG').first().json.planilha_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('⚙️ CONFIG').first().json.aba }}"
+        },
+        "options": {}
+      },
+      "id": "685508e8-53f0-46e4-9d22-544f8d22166e",
+      "name": "Ler planilha",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ---- ajudantes (não precisa mexer) ----\nconst _sem = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();\nconst _email = s => String(s ?? '').trim().toLowerCase().split(/[;,\\s]+/).filter(e => /^[^@\\s]+@[^@\\s]+\\.[a-z]{2,}$/.test(e)).slice(0, 3).join(',');\nconst _dataNum = s => { s = String(s ?? '').trim();\n  let m = s.match(/^(\\d{1,2})[\\/.\\-](\\d{1,2})[\\/.\\-](\\d{2,4})/); if (m) { let a = +m[3]; if (a < 100) a += 2000; return a * 10000 + +m[2] * 100 + +m[1]; }\n  m = s.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/); return m ? +m[1] * 10000 + +m[2] * 100 + +m[3] : 0; };\nconst _numData = n => `${String(n % 100).padStart(2, '0')}/${String(Math.floor(n / 100) % 100).padStart(2, '0')}/${Math.floor(n / 10000)}`;\nconst _hora = s => { const m = String(s ?? '').match(/(\\d{1,2})\\s*[:hH]\\s*(\\d{2})?/); return m ? `${m[1].padStart(2, '0')}:${m[2] || '00'}` : ''; };\nconst _iso = (dn, h) => `${Math.floor(dn / 1e4)}-${String(Math.floor(dn / 100) % 100).padStart(2, '0')}-${String(dn % 100).padStart(2, '0')}T${h || '00:00'}:00-03:00`;\nconst _sp = ms => new Date(new Date(ms).toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));\nconst _hojeNum = ms => { const d = _sp(ms); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };\nconst _carimbo = ms => { const d = _sp(ms); return `${_numData(_hojeNum(ms))} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };\nconst _dias = (a, b) => Math.round((Date.UTC(Math.floor(a / 1e4), Math.floor(a / 100) % 100 - 1, a % 100) - Date.UTC(Math.floor(b / 1e4), Math.floor(b / 100) % 100 - 1, b % 100)) / 864e5);\nconst _sim = s => ['sim', 's', 'pago', 'yes', 'x', 'ok'].includes(_sem(s));\n\n// Decide quem recebe qual e-mail agora. Não precisa mexer aqui.\nconst cfg = $('⚙️ CONFIG').first().json; const gat = $('A cada 15 min').first().json || {};\nconst agora = (gat.body && gat.body.agora) ? Date.parse(gat.body.agora) : Date.now();   // 'agora' só existe na homologação\nconst hojeN = _hojeNum(agora); const carimbo = _carimbo(agora);\nconst status = s => { const t = _sem(s); if (t.startsWith('cancel') || t.startsWith('desmarc')) return 'cancelado'; if (t.includes('sem resposta')) return 'sem_resposta';\n  if (t.startsWith('remarc') || t.startsWith('reagend')) return 'remarcar'; if (t.startsWith('confirm')) return 'confirmado'; return t ? 'outro:' + t : 'novo'; };\nconst saida = [];\nfor (const r of $input.all().map(i => i.json)) {\n  let para = _email(r.email || r['e-mail']); if (!para) continue;\n  if ((cfg.somente_emails || []).length && !cfg.somente_emails.map(_sem).includes(para.split(',')[0])) continue;\n  const dn = _dataNum(r.data), h = _hora(r.hora); if (!dn || !h) continue;\n  const inicio = Date.parse(_iso(dn, h)); if (inicio < agora) continue;      // horário já passou\n  const s = status(r.status); const nc = String(r.nome || '').trim();\n  const dd = _dias(dn, hojeN);\n  const dados = { nome_completo: nc, data: _numData(dn), hora: h, servico: String(r.servico || '').trim(), profissional: String(r.profissional || '').trim(),\n    quando: dd === 0 ? 'hoje' : dd === 1 ? 'amanhã' : `no dia ${_numData(dn).slice(0, 5)}`, orientacoes: cfg.orientacoes || '',\n    inicio: _iso(dn, h), duracao_min: Number(r.duracao_min) || cfg.duracao_min || 60, uid: `agenda-${cfg.empresa_id}-${r.row_number}-${dn}-${h.replace(':', '')}` };\n  const marcar = {}; let modelo = '';\n  if (['cancelado', 'sem_resposta', 'remarcar'].includes(s)) {\n    if (String(r.email_status || '') !== s) { marcar.email_status = s;\n      if (r.email_confirmacao_em) modelo = s === 'remarcar' ? (cfg.enviar.remarcar ? 'agendamento_remarcar' : '') : (cfg.enviar.cancelado ? 'agendamento_cancelado' : ''); }\n  } else if (s === 'novo' || s === 'confirmado' || s.startsWith('outro')) {\n    const pertoLembrete = inicio - agora <= (cfg.horas_lembrete || 24) * 3600e3;\n    if (!r.email_confirmacao_em && cfg.enviar.confirmacao) { modelo = 'agendamento_confirmado'; marcar.email_confirmacao_em = carimbo; if (pertoLembrete) marcar.email_lembrete_em = carimbo; }\n    else if (!r.email_lembrete_em && pertoLembrete && cfg.enviar.lembrete) { modelo = 'agendamento_lembrete'; marcar.email_lembrete_em = carimbo; }\n  }\n  if (!Object.keys(marcar).length) continue;\n  saida.push({ json: { row_number: r.row_number, modelo, para, dados, marcar } });\n}\nreturn saida;"
+      },
+      "id": "71fc48dc-42f8-4f5c-9e48-a0c50d5dafc0",
+      "name": "Decidir e-mails",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('⚙️ CONFIG').first().json.carteiro_url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ empresa: $('⚙️ CONFIG').first().json.empresa_id, chave: $('⚙️ CONFIG').first().json.chave, modelo: $json.modelo, para: $json.para, copia: $json.copia || '', dados: $json.dados }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "59dc2e97-3f9e-4b89-b4e8-718bf4f8f703",
+      "name": "Mandar pelo Carteiro",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Anota na planilha só o que foi enviado com sucesso (o que falhou tenta de novo na próxima vez). Sem modelo = só anota. Não precisa mexer aqui.\nconst pedidos = $('Decidir e-mails').all(); const resp = $input.all();\nreturn pedidos.map((p, i) => (!p.json.modelo || ((resp[i] || {}).json || {}).ok === true) ? { json: { row_number: p.json.row_number, ...p.json.marcar } } : null).filter(Boolean);"
+      },
+      "id": "b50a0aaf-fb98-4fd4-80f1-9eef4110a5d2",
+      "name": "Anotar enviados",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('⚙️ CONFIG').first().json.planilha_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('⚙️ CONFIG').first().json.aba }}"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "row_number"
+          ],
+          "schema": []
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "handlingExtraData": "insertInNewColumn"
+        }
+      },
+      "id": "c59e1ade-1447-42e3-8374-4dbed03e5f3e",
+      "name": "Atualizar planilha",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1320,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    }
+  ],
+  "connections": {
+    "A cada 15 min": {
+      "main": [
+        [
+          {
+            "node": "⚙️ CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⚙️ CONFIG": {
+      "main": [
+        [
+          {
+            "node": "Ler planilha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler planilha": {
+      "main": [
+        [
+          {
+            "node": "Decidir e-mails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decidir e-mails": {
+      "main": [
+        [
+          {
+            "node": "Mandar pelo Carteiro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mandar pelo Carteiro": {
+      "main": [
+        [
+          {
+            "node": "Anotar enviados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anotar enviados": {
+      "main": [
+        [
+          {
+            "node": "Atualizar planilha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {}
+}

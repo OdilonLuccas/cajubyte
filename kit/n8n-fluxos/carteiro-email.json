@@ -1,0 +1,464 @@
+{
+  "id": "CjbCarteiroEmail1",
+  "name": "Cajubyte – Carteiro de e-mails (MODELO)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## ✉️ Carteiro de e-mails (um só para todas as empresas)\nOs outros robôs (agenda, cobrança, relatório…) pedem o e-mail **aqui** com: empresa, chave, modelo, para e dados.\nO e-mail sai com a **cor, logo e contatos da empresa**; a resposta do cliente vai para o e-mail da empresa.\n\n**Envio manual:** abra o endereço do formulário (nó *Formulário*) e escolha o modelo (ex.: boas_vindas, livre).\n\n**Credencial:** *SMTP Cajubyte* (Gmail: smtp.gmail.com, porta 465, SSL, usuário = e-mail, senha = **senha de app**).\nModelos e empresas: só no ⚙️ CONFIG. Comece com `copia_oculta` = seu e-mail para conferir tudo.",
+        "width": 560,
+        "height": 360,
+        "color": 5
+      },
+      "id": "872443bb-5711-4955-8e33-f0a63975399c",
+      "name": "Nota 4819",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cajubyte-carteiro",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a076415c-0607-4cfd-9599-a367745e281e",
+      "name": "Pedido (robôs)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "ec154a21-3147-465b-bdd3-55bceca0eee6"
+    },
+    {
+      "parameters": {
+        "formTitle": "Enviar e-mail (Cajubyte)",
+        "formDescription": "Envio manual pelo Carteiro. Modelos: boas_vindas, livre, recibo…",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Senha",
+              "fieldType": "password",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Empresa (id)",
+              "requiredField": true,
+              "placeholder": "cajubyte"
+            },
+            {
+              "fieldLabel": "Modelo",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "boas_vindas"
+                  },
+                  {
+                    "option": "livre"
+                  },
+                  {
+                    "option": "recibo"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Para (e-mail)",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Nome"
+            },
+            {
+              "fieldLabel": "Assunto"
+            },
+            {
+              "fieldLabel": "Mensagem",
+              "fieldType": "textarea"
+            },
+            {
+              "fieldLabel": "Valor"
+            },
+            {
+              "fieldLabel": "Descrição"
+            }
+          ]
+        },
+        "options": {
+          "path": "cajubyte-carteiro-manual"
+        }
+      },
+      "id": "7e3c618d-79b4-4fd2-b015-25f618d8c645",
+      "name": "Formulário (envio manual)",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        220
+      ],
+      "webhookId": "7311e503-b2da-429e-ad43-eb09bf9979f5"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ====== PREENCHA AQUI (uma vez só: serve para TODAS as empresas) ======\n// O e-mail sai pela conta da credencial \"SMTP Cajubyte\" com o NOME da empresa; a resposta do cliente vai para o e-mail da empresa.\nreturn [{ json: {\n  remetente_email: 'contato@cajubyte.com.br',  // o mesmo e-mail da credencial SMTP (Gmail: use senha de app)\n  copia_oculta: '',                           // ex. 'seu@email.com' = recebe cópia de TUDO (bom no começo, para conferir)\n  limite_por_dia: 300,                        // por empresa (o Gmail aceita ~500/dia no total)\n  senha_formulario: 'TROQUE-ESTA-SENHA',      // senha da página de envio manual (formulário)\n  somente_emails: [],                         // MODO TESTE: ex. ['seu@email.com'] => só manda para esses. Vazio = todos\n  empresas: [   // uma linha por empresa. chave = senha que os robôs dessa empresa usam (mín. 16 letras/números)\n    { id: 'cajubyte', nome: 'Cajubyte TI & Automação', chave: 'TROQUE-ESTA-CHAVE', responder_para: 'contato@cajubyte.com.br',\n      cor: '#E8542F', cor_escura: '#12263F', logo: 'https://cajubyte.com.br/assinatura-logo.png',\n      telefone: '(79) 99999-9999', whatsapp: '5579999999999', site: 'cajubyte.com.br', endereco: 'Aracaju/SE', assinatura: 'Odilon Luccas',\n      pix: 'contato@cajubyte.com.br' },\n    { id: 'cafe-exemplo', nome: 'Café Exemplo', chave: 'TROQUE-ESTA-CHAVE', responder_para: 'contato@cafeexemplo.com.br',\n      cor: '#7A4A2A', cor_escura: '#2B1A10', logo: '', telefone: '(79) 99999-9999', whatsapp: '5579999999999', site: '',\n      endereco: 'Rua Exemplo, 123 – Centro – Aracaju/SE', assinatura: 'Equipe Café Exemplo', pix: '' },\n  ],\n  // ---- MODELOS. Pode usar {nome} {empresa} {telefone} {site} {endereco} {pix} e os dados que o robô mandar ({valor}, {data}...).\n  //      **texto** = negrito. Linha vazia = novo parágrafo. 'detalhes' = quadro com as informações (linha some se ficar vazia).\n  modelos: {\n    recibo: { assunto: 'Recibo de pagamento – {descricao}', titulo: 'Pagamento recebido ✅',\n      corpo: 'Olá, {nome}!\\n\\nConfirmamos o recebimento do seu pagamento. **Muito obrigado!**\\n\\nGuarde este e-mail: ele é o seu comprovante.',\n      detalhes: [['Recibo nº', '{numero_recibo}'], ['Referente a', '{descricao}'], ['Valor', '{valor}'], ['Pago em', '{data_pagamento}'],\n                 ['Forma de pagamento', '{forma_pagamento}'], ['Pagador', '{nome_completo}'], ['CPF/CNPJ', '{cpf_cnpj}'], ['Recebedor', '{empresa}']] },\n    cobranca_antes: { assunto: 'Lembrete: {descricao} vence em {vencimento}', titulo: 'Lembrete de vencimento 📅',\n      corpo: 'Olá, {nome}! Tudo bem?\\n\\nPassando para lembrar que **{descricao}** vence em **{vencimento}**.\\n\\nSe já pagou, pode desconsiderar este e-mail. 😊',\n      detalhes: [['Descrição', '{descricao}'], ['Valor', '{valor}'], ['Vencimento', '{vencimento}'], ['Pix', '{pix}']],\n      botao: ['Pagar agora', '{link_pagamento}'] },\n    cobranca_hoje: { assunto: 'Hoje vence: {descricao}', titulo: 'Vence hoje',\n      corpo: 'Olá, {nome}!\\n\\nHoje (**{vencimento}**) é o vencimento de **{descricao}**.\\n\\nSe já pagou, desconsidere. Obrigado! 🙏',\n      detalhes: [['Descrição', '{descricao}'], ['Valor', '{valor}'], ['Vencimento', '{vencimento}'], ['Pix', '{pix}']],\n      botao: ['Pagar agora', '{link_pagamento}'] },\n    cobranca_atraso: { assunto: 'Pagamento em aberto: {descricao}', titulo: 'Podemos ajudar?',\n      corpo: 'Olá, {nome}.\\n\\nNão identificamos o pagamento de **{descricao}**, que venceu em {vencimento}. Aconteceu alguma coisa? Se precisar, é só responder este e-mail que a gente resolve junto. 🤝',\n      detalhes: [['Descrição', '{descricao}'], ['Valor', '{valor}'], ['Vencimento', '{vencimento}'], ['Pix', '{pix}']],\n      botao: ['Pagar agora', '{link_pagamento}'] },\n    agendamento_confirmado: { assunto: 'Agendamento confirmado – {data} às {hora}', titulo: 'Seu horário está marcado 📅', ics: 'marcar',\n      corpo: 'Olá, {nome}!\\n\\nSeu horário na **{empresa}** está agendado. Toque no convite anexo para colocar na agenda do celular.\\n\\n{orientacoes}',\n      detalhes: [['Data', '{data}'], ['Horário', '{hora}'], ['Serviço', '{servico}'], ['Com', '{profissional}'], ['Local', '{endereco}'], ['Telefone', '{telefone}']] },\n    agendamento_lembrete: { assunto: 'Lembrete: {quando} às {hora}', titulo: 'Te esperamos {quando} ⏰', ics: 'marcar',\n      corpo: 'Olá, {nome}! Passando para lembrar do seu horário.\\n\\n{orientacoes}\\n\\nSe não puder vir, avise respondendo este e-mail ou pelo WhatsApp.',\n      detalhes: [['Data', '{data}'], ['Horário', '{hora}'], ['Serviço', '{servico}'], ['Com', '{profissional}'], ['Local', '{endereco}']] },\n    agendamento_remarcar: { assunto: 'Vamos remarcar seu horário', titulo: 'Pedido de remarcação recebido 🔁',\n      corpo: 'Olá, {nome}!\\n\\nRecebemos seu pedido para remarcar o horário de **{data} às {hora}**. Nossa equipe vai falar com você para combinar um novo. 😉' },\n    agendamento_cancelado: { assunto: 'Horário cancelado – {data} às {hora}', titulo: 'Horário cancelado', ics: 'cancelar',\n      corpo: 'Olá, {nome}.\\n\\nSeu horário de **{data} às {hora}** foi cancelado. Quando quiser marcar de novo, é só responder este e-mail ou chamar no WhatsApp.' },\n    boas_vindas: { assunto: 'Boas-vindas à {empresa}! 🎉', titulo: 'Que bom ter você com a gente!',\n      corpo: 'Olá, {nome}!\\n\\nSeja muito bem-vindo(a). A partir de agora, é só chamar quando precisar.\\n\\n{mensagem}',\n      detalhes: [['WhatsApp', '{telefone}'], ['E-mail', '{responder_para}'], ['Site', '{site}']] },\n    chamado_aberto: { assunto: 'Chamado nº {numero} aberto – {assunto_chamado}', titulo: 'Recebemos seu pedido 🔧',\n      corpo: 'Olá, {nome}!\\n\\nSeu chamado foi registrado e já está na fila de atendimento.',\n      detalhes: [['Chamado nº', '{numero}'], ['Assunto', '{assunto_chamado}'], ['Prazo de 1ª resposta', '{prazo}']] },\n    chamado_resolvido: { assunto: 'Chamado nº {numero} resolvido ✅', titulo: 'Chamado resolvido ✅',\n      corpo: 'Olá, {nome}!\\n\\nSeu chamado foi resolvido. Se o problema voltar, é só responder este e-mail.\\n\\n**O que foi feito:** {solucao}',\n      detalhes: [['Chamado nº', '{numero}'], ['Assunto', '{assunto_chamado}']] },\n    relatorio_mensal: { assunto: 'Relatório de {mes} – {empresa_cliente}', titulo: 'Relatório de {mes} 📊',\n      corpo: 'Olá, {nome}!\\n\\nSegue o resumo do que foi feito pela tecnologia da **{empresa_cliente}** em {mes}.\\n\\n{mensagem}' },\n    livre: { assunto: '{assunto}', titulo: '{titulo}', corpo: '{mensagem}' },\n  },\n  entrada: $input.first().json,\n}}];"
+      },
+      "id": "d8bf311c-d2d5-4e16-9079-e88fcd0896ff",
+      "name": "⚙️ CONFIG",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ---- ajudantes (não precisa mexer) ----\nconst _sem = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();\nconst _email = s => String(s ?? '').trim().toLowerCase().split(/[;,\\s]+/).filter(e => /^[^@\\s]+@[^@\\s]+\\.[a-z]{2,}$/.test(e)).slice(0, 3).join(',');\nconst _dataNum = s => { s = String(s ?? '').trim();\n  let m = s.match(/^(\\d{1,2})[\\/.\\-](\\d{1,2})[\\/.\\-](\\d{2,4})/); if (m) { let a = +m[3]; if (a < 100) a += 2000; return a * 10000 + +m[2] * 100 + +m[1]; }\n  m = s.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/); return m ? +m[1] * 10000 + +m[2] * 100 + +m[3] : 0; };\nconst _numData = n => `${String(n % 100).padStart(2, '0')}/${String(Math.floor(n / 100) % 100).padStart(2, '0')}/${Math.floor(n / 10000)}`;\nconst _hora = s => { const m = String(s ?? '').match(/(\\d{1,2})\\s*[:hH]\\s*(\\d{2})?/); return m ? `${m[1].padStart(2, '0')}:${m[2] || '00'}` : ''; };\nconst _iso = (dn, h) => `${Math.floor(dn / 1e4)}-${String(Math.floor(dn / 100) % 100).padStart(2, '0')}-${String(dn % 100).padStart(2, '0')}T${h || '00:00'}:00-03:00`;\nconst _sp = ms => new Date(new Date(ms).toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));\nconst _hojeNum = ms => { const d = _sp(ms); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };\nconst _carimbo = ms => { const d = _sp(ms); return `${_numData(_hojeNum(ms))} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };\nconst _dias = (a, b) => Math.round((Date.UTC(Math.floor(a / 1e4), Math.floor(a / 100) % 100 - 1, a % 100) - Date.UTC(Math.floor(b / 1e4), Math.floor(b / 100) % 100 - 1, b % 100)) / 864e5);\nconst _sim = s => ['sim', 's', 'pago', 'yes', 'x', 'ok'].includes(_sem(s));\n\n// Confere o pedido e monta o e-mail com a marca da empresa. Não precisa mexer aqui.\nconst cfg = $('⚙️ CONFIG').first().json; const e = cfg.entrada || {};\nconst erro = (msg, codigo = 400) => [{ json: { ok: false, erro: msg, codigo, origem } }];\nlet origem, p;\nif (e.body !== undefined && e.headers) { origem = 'robo'; p = e.body || {}; }\nelse { origem = 'formulario';\n  const f = k => String(e[k] ?? '').trim();\n  p = { empresa: f('Empresa (id)'), senha: f('Senha'), modelo: f('Modelo'), para: f('Para (e-mail)'),\n        dados: { nome_completo: f('Nome'), assunto: f('Assunto'), titulo: f('Assunto'), mensagem: f('Mensagem'), valor: f('Valor'), descricao: f('Descrição') } };\n}\nconst emp = (cfg.empresas || []).find(x => x.id === p.empresa);\nif (!emp) return erro('empresa desconhecida');\nif (origem === 'robo') { if (!p.chave || String(p.chave).length < 16 || p.chave !== emp.chave || String(emp.chave).startsWith('TROQUE')) return erro('chave errada', 401); }\nelse if (!p.senha || p.senha !== cfg.senha_formulario || String(cfg.senha_formulario).startsWith('TROQUE')) return erro('senha errada', 401);\nif (!p.modelo) return erro('sem modelo', 200);\nconst mod = (cfg.modelos || {})[p.modelo]; if (!mod) return erro('modelo desconhecido: ' + p.modelo);\nlet para = _email(p.para); if (!para) return erro('e-mail do destinatário inválido');\nif ((cfg.somente_emails || []).length) { para = para.split(',').filter(x => cfg.somente_emails.map(_sem).includes(x)).join(','); if (!para) return erro('modo teste: destinatário fora da lista', 200); }\nconst st = $getWorkflowStaticData('global'); const dia = _hojeNum(Date.now()); st.cont = st.cont && st.cont.dia === dia ? st.cont : { dia, n: {} };\nst.cont.n[emp.id] = (st.cont.n[emp.id] || 0) + 1; if (st.cont.n[emp.id] > (cfg.limite_por_dia || 300)) return erro('limite diário de e-mails atingido', 429);\n\nconst d = { ...(p.dados || {}) };\nconst nc = String(d.nome_completo || d.nome || '').trim();\nconst brl = v => { const t = String(v ?? '').trim(); if (!t) return ''; if (/R\\$/.test(t)) return t;\n  const n = Number(t.replace(/\\./g, '').replace(',', '.')); return isNaN(n) ? t : 'R$ ' + n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };\nconst v = { empresa: emp.nome, telefone: emp.telefone || '', site: emp.site || '', endereco: emp.endereco || '', pix: emp.pix || '',\n  responder_para: emp.responder_para || '', profissional: '', orientacoes: '', mensagem: '', ...d,\n  nome: d.nome || nc.split(/\\s+/)[0] || 'tudo bem', nome_completo: nc };\nif (v.valor) v.valor = brl(v.valor);\nconst enc = (t, esc) => String(t || '').replace(/\\{(\\w+)\\}/g, (x, k) => { const s = v[k] == null ? '' : String(v[k]); return esc ? s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : s; });\nconst assunto = enc(mod.assunto).replace(/\\s+/g, ' ').trim() || emp.nome;\nconst titulo = enc(mod.titulo, true);\nconst corpoTxt = enc(mod.corpo).replace(/\\n{3,}/g, '\\n\\n').trim();\nconst corpoHtml = enc(mod.corpo, true).replace(/\\n{3,}/g, '\\n\\n').trim().split(/\\n\\n/).map(par =>\n  `<p style=\"margin:0 0 14px\">${par.replace(/\\*\\*(.+?)\\*\\*/g, '<b>$1</b>').replace(/\\n/g, '<br>')}</p>`).join('');\nconst det = (mod.detalhes || []).map(([r, t]) => [r, enc(t, true)]).filter(([, t]) => t.trim());\nconst detHtml = det.length ? `<table role=\"presentation\" width=\"100%\" style=\"border-collapse:collapse;background:#F7F8FA;border-radius:10px;margin:6px 0 18px\">${det.map(([r, t]) =>\n  `<tr><td style=\"padding:9px 14px;color:#6B7785;font-size:13px;width:40%\">${r}</td><td style=\"padding:9px 14px;font-weight:600\">${t}</td></tr>`).join('')}</table>` : '';\nconst tab = d.tabela && Array.isArray(d.tabela.linhas) && d.tabela.linhas.length ? d.tabela : null;\nconst esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst resumo = Array.isArray(d.resumo) && d.resumo.length ? `<table role=\"presentation\" width=\"100%\" style=\"margin:4px 0 16px\"><tr>${d.resumo.slice(0, 4).map(([r, n]) =>\n  `<td style=\"text-align:center;padding:10px;background:#F7F8FA;border-radius:10px\"><div style=\"font-size:24px;font-weight:800;color:${emp.cor}\">${esc(n)}</div><div style=\"font-size:12px;color:#6B7785\">${esc(r)}</div></td>`).join('<td width=\"8\"></td>')}</tr></table>` : '';\nconst tabHtml = tab ? `<table width=\"100%\" style=\"border-collapse:collapse;font-size:13px;margin:0 0 18px\"><tr>${(tab.colunas || []).map(c => `<th style=\"text-align:left;padding:8px;background:${emp.cor_escura};color:#fff\">${esc(c)}</th>`).join('')}</tr>${tab.linhas.slice(0, 200).map(l =>\n  `<tr>${l.map(c => `<td style=\"padding:8px;border-bottom:1px solid #EEF1F4\">${esc(c)}</td>`).join('')}</tr>`).join('')}</table>` : '';\nconst [btT, btL] = (mod.botao || []).map(x => enc(x)); const linkOk = /^https?:\\/\\//.test(btL || '');\nconst botao = linkOk ? `<p style=\"text-align:center;margin:8px 0 22px\"><a href=\"${btL}\" style=\"background:${emp.cor};color:#fff;text-decoration:none;font-weight:700;padding:13px 28px;border-radius:30px;display:inline-block\">${esc(btT)}</a></p>` : '';\nconst contato = [emp.telefone && `📱 ${esc(emp.telefone)}`, emp.responder_para && `✉️ ${esc(emp.responder_para)}`, emp.site && `🌐 ${esc(emp.site)}`].filter(Boolean).join(' &nbsp;·&nbsp; ');\nconst html = `<!doctype html><html lang=\"pt-BR\"><body style=\"margin:0;background:#EEF1F4;font-family:Arial,Helvetica,sans-serif;color:#1F2A37\">\n<table role=\"presentation\" width=\"100%\" style=\"background:#EEF1F4;padding:24px 10px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"600\" style=\"max-width:600px;width:100%;background:#fff;border-radius:14px;overflow:hidden\">\n<tr><td style=\"background:${emp.logo ? '#ffffff' : emp.cor_escura};padding:18px 26px;color:#fff;font-size:18px;font-weight:700\">${emp.logo ? `<img src=\"${emp.logo}\" alt=\"${esc(emp.nome)}\" height=\"40\" style=\"display:block;max-height:40px\">` : esc(emp.nome)}</td></tr>\n<tr><td style=\"height:4px;background:${emp.cor}\"></td></tr>\n<tr><td style=\"padding:26px 26px 8px;font-size:15px;line-height:1.55\">\n${titulo ? `<h1 style=\"font-size:21px;margin:0 0 16px;color:${emp.cor_escura}\">${titulo}</h1>` : ''}${corpoHtml}${resumo}${detHtml}${tabHtml}${botao}\n<p style=\"margin:0 0 6px\">Abraço,<br><b>${esc(emp.assinatura || emp.nome)}</b></p></td></tr>\n<tr><td style=\"padding:16px 26px 22px;font-size:12px;color:#6B7785;border-top:1px solid #EEF1F4\">${esc(emp.nome)}${emp.endereco ? ' · ' + esc(emp.endereco) : ''}<br>${contato}<br>\n<span style=\"color:#9AA5B1\">Para falar com a gente, é só responder este e-mail.</span></td></tr></table></td></tr></table></body></html>`;\nconst texto = [titulo.replace(/&amp;/g, '&'), corpoTxt.replace(/\\*\\*/g, ''), det.map(([r, t]) => `${r}: ${t}`).join('\\n'),\n  linkOk ? `${btT}: ${btL}` : '', `${emp.assinatura || emp.nome}\\n${emp.telefone || ''} ${emp.responder_para || ''}`].filter(Boolean).join('\\n\\n');\n\nconst out = { json: { ok: true, origem, empresa: emp.id, para, copia: _email(p.copia), copia_oculta: _email(cfg.copia_oculta),\n  de: `${emp.nome.replace(/[<>\"]/g, '')} <${cfg.remetente_email}>`, responder_para: emp.responder_para || cfg.remetente_email, assunto, html, texto, modelo: p.modelo } };\nif (mod.ics && d.inicio) {   // convite para a agenda do celular (.ics)\n  const ini = new Date(d.inicio); if (!isNaN(ini)) {\n    const fim = new Date(ini.getTime() + (Number(d.duracao_min) || 60) * 60e3);\n    const f = x => x.toISOString().replace(/[-:]/g, '').replace(/\\.\\d{3}/, '');\n    const l = s => String(s || '').replace(/[\\\\;,]/g, m => '\\\\' + m).replace(/\\n/g, '\\\\n');\n    const cancela = mod.ics === 'cancelar';\n    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Cajubyte//Carteiro//PT', 'CALSCALE:GREGORIAN', `METHOD:${cancela ? 'CANCEL' : 'PUBLISH'}`,\n      'BEGIN:VEVENT', `UID:${l(d.uid || (emp.id + '-' + f(ini) + '-' + para))}@cajubyte`, `DTSTAMP:${f(new Date())}`, `DTSTART:${f(ini)}`, `DTEND:${f(fim)}`,\n      `SUMMARY:${l((v.servico ? v.servico + ' – ' : '') + emp.nome)}`, `LOCATION:${l(emp.endereco)}`, `DESCRIPTION:${l('Contato: ' + (emp.telefone || emp.responder_para || ''))}`,\n      `STATUS:${cancela ? 'CANCELLED' : 'CONFIRMED'}`, `SEQUENCE:${cancela ? 1 : 0}`,\n      ...(cancela ? [] : ['BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', 'DESCRIPTION:Lembrete', 'END:VALARM']), 'END:VEVENT', 'END:VCALENDAR'].join('\\r\\n');\n    out.binary = { convite: { data: Buffer.from(ics).toString('base64'), mimeType: 'text/calendar', fileName: cancela ? 'cancelamento.ics' : 'convite.ics' } };\n  } }\nreturn [out];"
+      },
+      "id": "54adeba6-1080-4406-baf4-689b3c79ae6c",
+      "name": "Montar e-mail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f43c43b4-69b7-49b6-a7f7-391b660b9867",
+      "name": "Pedido certo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $json.de }}",
+        "toEmail": "={{ $json.para }}",
+        "subject": "={{ $json.assunto }}",
+        "emailFormat": "both",
+        "text": "={{ $json.texto }}",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "replyTo": "={{ $json.responder_para }}",
+          "ccEmail": "={{ $json.copia }}",
+          "bccEmail": "={{ $json.copia_oculta }}",
+          "fileAttachments": "convite"
+        }
+      },
+      "id": "ea15c2f6-91eb-4aa2-88ad-8e38858dd02e",
+      "name": "Enviar e-mail",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1100,
+        0
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "SmtpCajubyte0001",
+          "name": "SMTP Cajubyte"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Montar e-mail').first().json.origem === 'robo' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "af5f9d03-7026-4cad-b76c-8d30257068c5",
+      "name": "Veio de robô? (ok)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "7e53a78f-3683-4b33-abf4-28743bdc0320",
+      "name": "Responder: enviado",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Montar e-mail').first().json.origem === 'robo' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "cab7dc0d-4683-48ca-a5d3-e078725fbb37",
+      "name": "Veio de robô? (falha)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, erro: 'falha no envio (SMTP)' }) }}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "id": "d031f060-2488-4445-a431-e949e2caa0bd",
+      "name": "Responder: falhou",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.origem === 'robo' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ab7d1a9d-e48a-43a6-b6b4-2cc564c53c3a",
+      "name": "Veio de robô? (recusado)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, erro: $json.erro }) }}",
+        "options": {
+          "responseCode": "={{ $json.codigo }}"
+        }
+      },
+      "id": "8ed01c1e-759a-4595-aee4-22f1ad8ae8e1",
+      "name": "Responder: recusado",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Pedido (robôs)": {
+      "main": [
+        [
+          {
+            "node": "⚙️ CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formulário (envio manual)": {
+      "main": [
+        [
+          {
+            "node": "⚙️ CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⚙️ CONFIG": {
+      "main": [
+        [
+          {
+            "node": "Montar e-mail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar e-mail": {
+      "main": [
+        [
+          {
+            "node": "Pedido certo?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pedido certo?": {
+      "main": [
+        [
+          {
+            "node": "Enviar e-mail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Veio de robô? (recusado)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar e-mail": {
+      "main": [
+        [
+          {
+            "node": "Veio de robô? (ok)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Veio de robô? (falha)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Veio de robô? (ok)": {
+      "main": [
+        [
+          {
+            "node": "Responder: enviado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Veio de robô? (falha)": {
+      "main": [
+        [
+          {
+            "node": "Responder: falhou",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Veio de robô? (recusado)": {
+      "main": [
+        [
+          {
+            "node": "Responder: recusado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {}
+}

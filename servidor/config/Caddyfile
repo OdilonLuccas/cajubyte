@@ -1,0 +1,62 @@
+# Cadeado https automático com certificado do Tailscale (*.ts.net).
+{
+	admin off
+}
+{$TS_HOST} {
+	reverse_proxy 127.0.0.1:3010
+}
+{$TS_HOST}:8443 {
+	reverse_proxy 127.0.0.1:5678
+}
+{$TS_HOST}:8444 {
+	reverse_proxy 127.0.0.1:3000
+}
+{$TS_HOST}:8445 {
+	reverse_proxy 127.0.0.1:3001
+}
+{$TS_HOST}:8446 {
+	reverse_proxy 127.0.0.1:8081
+}
+{$TS_HOST}:8447 {
+	reverse_proxy 127.0.0.1:8082
+}
+{$TS_HOST}:8448 {
+	reverse_proxy 127.0.0.1:8083
+}
+
+# Endereços com o domínio da Cajubyte (DNS aponta para o IP do Tailscale; só abrem com o Tailscale ligado).
+(cjb) {
+	tls {
+		dns cloudflare {env.CF_API_TOKEN}
+		resolvers 1.1.1.1
+	}
+}
+painel.cajubyte.com.br {
+	import cjb
+	reverse_proxy 127.0.0.1:3010
+}
+automacoes.cajubyte.com.br {
+	import cjb
+	reverse_proxy 127.0.0.1:5678
+}
+whatsapp.cajubyte.com.br {
+	import cjb
+	redir / /dashboard 302
+	reverse_proxy 127.0.0.1:3000
+}
+monitor.cajubyte.com.br {
+	import cjb
+	reverse_proxy 127.0.0.1:3001
+}
+cofre.cajubyte.com.br {
+	import cjb
+	reverse_proxy 127.0.0.1:8081
+}
+chamados.cajubyte.com.br {
+	import cjb
+	reverse_proxy 127.0.0.1:8082
+}
+arquivos.cajubyte.com.br {
+	import cjb
+	reverse_proxy 127.0.0.1:8083
+}

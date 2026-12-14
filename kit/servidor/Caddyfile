@@ -1,0 +1,22 @@
+# Cadeado (https) automático + proteção da tela do n8n
+{$DOMINIO} {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+	# Abertos para a internet: só os endereços dos robôs (cada um tem a sua senha/chave)
+	@robos path /webhook/*
+	handle @robos {
+		reverse_proxy n8n:5678
+	}
+	# Todo o resto (a tela de edição do n8n) pede usuário e senha ANTES do login do n8n
+	handle {
+		basic_auth {
+			{$PAINEL_USUARIO} {$PAINEL_SENHA_HASH}
+		}
+		reverse_proxy n8n:5678
+	}
+}

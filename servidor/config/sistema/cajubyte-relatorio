@@ -1,0 +1,33 @@
+#!/bin/bash
+# Relatório diário do servidor Cajubyte → grupo do WhatsApp (todo dia às 8h).
+nomes=$(curl -s -m 20 http://127.0.0.1:3001/api/status-page/cajubyte | jq -r '[.publicGroupList[].monitorList[]|{(.id|tostring):.name}]|add')
+hb=$(curl -s -m 20 http://127.0.0.1:3001/api/status-page/heartbeat/cajubyte)
+ruins=$(jq -r --argjson n "$nomes" '.heartbeatList|to_entries[]|select((.value|length)>0 and .value[-1].status!=1)|"• "+$n[.key]+" ("+(.value[-1].msg//"")+")"' <<<"$hb")
+quedas=$(jq -r --argjson n "$nomes" '.uptimeList|to_entries[]|select(.key|endswith("_24"))|select(.value<0.99)|"• "+$n[(.key|split("_")[0])]+": "+((.value*1000|floor)/10|tostring)+"%"' <<<"$hb")
+tot=$(jq '.heartbeatList|length' <<<"$hb")
+disco(){ df -h --output=pcent,avail "$1" | tail -1 | awk '{print $1" usado, "$2" livres"}'; }
+t=$(cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null | sort -n | tail -1); t=${t:+$((t/1000))°C}
+mem=$(free -h | awk '/^Mem/{print $3" de "$2}')
+prog=$(docker ps --filter label=com.docker.compose.project=cajubyte -q | wc -l)
+wa=$(curl -s -m 10 -H "X-Api-Key: $(cat /root/.waha-key)" http://127.0.0.1:3000/api/sessions/default | jq -r .status); [ "$wa" = WORKING ] && wa="conectado ✅" || wa="DESCONECTADO ⚠️ ($wa)"
+if [ -z "$ruins" ]; then cab="✅ *Tudo funcionando*"; else cab="⚠️ *Atenção: algo está com problema*"; fi
+msg="📊 *Relatório diário — Servidor Cajubyte*
+$(date '+%d/%m/%Y') · ligado há $(uptime -p | sed 's/up //;s/days\?/dias/;s/hours\?/h/;s/minutes\?/min/')
+
+$cab ($((tot - $(grep -c . <<<"$ruins"))) de $tot itens OK)"
+[ -n "$ruins" ] && msg+="
+$ruins"
+[ -n "$quedas" ] && msg+="
+
+📉 *Quedas nas últimas 24 h* (mais de 1% do tempo fora do ar):
+$quedas"
+msg+="
+
+💾 *Backup:* $(head -1 /srv/cajubyte/ULTIMO-BACKUP.txt 2>/dev/null)
+🩺 *Última checagem:* $(cat /srv/cajubyte/ULTIMA-SAUDE.txt 2>/dev/null)
+🔄 *Atualizações:* $(tail -1 /srv/cajubyte/ULTIMAS-ATUALIZACOES.txt 2>/dev/null | sed 's/.*— //')
+
+🖴 Sistema: $(disco /) · Dados: $(disco /srv/dados)
+🧠 Memória: $mem · 🌡️ CPU: ${t:-?} · 📦 Programas ligados: $prog
+💬 WhatsApp do servidor: $wa"
+/usr/local/sbin/cajubyte-whatsapp "$msg"

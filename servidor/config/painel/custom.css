@@ -1,0 +1,14 @@
+/* Cores da Cajubyte: azul-marinho + laranja/amarelo */
+:root { --cjb-laranja: #f5a524; --cjb-azul: #0f1f3d; }
+body, #page_wrapper { background: linear-gradient(160deg, #0b1630 0%, #13284f 100%) !important; }
+.service-card, .bookmark { border: 1px solid rgba(245,165,36,.18); transition: transform .15s, border-color .15s; }
+.service-card:hover, .bookmark:hover { transform: translateY(-2px); border-color: var(--cjb-laranja); }
+.service-group-name, .bookmark-group-name { color: var(--cjb-laranja) !important; font-weight: 700; letter-spacing: .02em; }
+.service-title-text { font-weight: 600; }
+/* Logo Cajubyte antes do título do topo */
+#information-widgets .greeting span, .information-widget-greeting span { font-weight: 800; letter-spacing: .01em; }
+.information-widget-greeting span::before { content: ""; display: inline-block; width: 34px; height: 34px; margin-right: 12px; vertical-align: -6px;
+  background: url("https://cajubyte.com.br/favicon.svg") center/contain no-repeat; }
+/* Atalhos rápidos em destaque */
+#atalhos-rapidos .service-card, [id="atalhos-rápidos"] .service-card { background: rgba(245,165,36,.10) !important; }
+footer, #footer { opacity: .6; }

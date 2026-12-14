@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Monte seu pacote — Cajubyte | TI &amp; Automação em Aracaju</title>
+<meta name="description" content="Escolha o que sua empresa precisa — TI, WhatsApp, site ou aplicativo — veja o valor estimado e mande a mensagem pronta pelo WhatsApp ou e-mail.">
+<link rel="canonical" href="https://cajubyte.com.br/monte-seu-pacote/">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#12263F">
+<meta property="og:title" content="Monte seu pacote — Cajubyte"><meta property="og:image" content="https://cajubyte.com.br/og.png">
+<link rel="stylesheet" href="/planos/planos.css">
+<style>
+.mp{display:grid;grid-template-columns:1fr 360px;gap:28px;align-items:start}
+.grp{background:#fff;border:1px solid var(--line);border-radius:18px;padding:22px;margin-bottom:18px}
+.grp h3{font-size:1.1rem;margin-bottom:4px}.grp>p{color:var(--t);font-size:.93rem;margin-bottom:12px}
+.op{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:12px;margin-top:8px;cursor:pointer}
+.op:hover{border-color:var(--o)}.op input{margin-top:4px;width:18px;height:18px;accent-color:var(--o);flex:none}
+.op b{display:block}.op span{color:var(--t);font-size:.9rem}.op em{font-style:normal;font-weight:700;color:var(--n);white-space:nowrap;margin-left:auto;font-size:.92rem}
+.op:has(input:checked){border-color:var(--o);background:#FFF7EF}
+.sub2{margin:6px 0 0 30px;display:none}.sub2.on{display:block}
+.sub2 label{display:flex;gap:8px;align-items:center;font-size:.92rem;color:var(--t);margin-top:6px}
+.sub2 input[type=number]{width:70px;padding:6px;border:1px solid var(--line);border-radius:8px}
+.dados label{display:block;font-weight:700;font-size:.9rem;margin-top:10px}
+.dados input,.dados textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;font:inherit;margin-top:4px}
+.res{position:sticky;top:90px;background:var(--n);color:#fff;border-radius:20px;padding:24px}
+.res h3{color:#fff}.res ul{list-style:none;margin:12px 0;padding:0;font-size:.92rem}.res li{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.12)}
+.res .tot{font-size:1.05rem;margin-top:8px}.res .tot b{font-size:1.35rem;color:#F7B32B}
+.res .aviso{font-size:.8rem;opacity:.75;margin:10px 0 16px}
+.res .btn{display:block;text-align:center;width:100%;margin-top:10px}
+.res .vazio{opacity:.7;font-size:.92rem;margin:12px 0}
+.trouxe{background:linear-gradient(150deg,#FFF3EC,#FFE6DB);border:2px solid #E8542F;border-radius:18px;padding:16px 20px;margin-bottom:18px;color:#12263F}
+.trouxe b{display:block;font-size:1.05rem;margin-bottom:4px}.trouxe span{font-size:.92rem;color:#4A5A6E}
+.btn.mail{background:transparent;border:2px solid #fff;color:#fff}
+@media(max-width:900px){.mp{grid-template-columns:1fr}.res{position:static}}
+</style>
+</head><body>
+<a class="skip" href="#conteudo">Pular para o conteúdo</a>
+<div class="top"><div class="wrap"><nav aria-label="Principal">
+<a class="logo" href="/" aria-label="Cajubyte — início"><img src="/logo.svg" alt="Cajubyte TI &amp; Automação" width="160" height="52"></a>
+<ul><li><a href="/#servicos">Serviços</a></li><li><a href="/#como">Como funciona</a></li><li><a href="/#sobre">Sobre</a></li><li><a href="/dicas/">Dicas</a></li><li><a href="/#duvidas">Dúvidas</a></li></ul>
+<a class="btn" href="#resumo">Ver meu pacote</a></nav></div></div>
+
+<header class="hero"><div class="wrap">
+<div class="crumb"><a href="/">Início</a> › Monte seu pacote</div>
+<div class="kicker"><span aria-hidden="true">🧩</span> Monte seu pacote</div>
+<h1>Marque o que sua empresa precisa<br><span>e mande a mensagem pronta.</span></h1>
+<p class="lead">Escolha os serviços, veja o valor estimado na hora e envie tudo pelo WhatsApp ou e-mail com um toque. A partir daí, a gente conversa e fecha o preço certinho.</p>
+</div></header>
+
+<main id="conteudo"><section><div class="wrap mp">
+<form id="f" onsubmit="return false">
+<div class="trouxe" id="trouxe" hidden><b>✅ Trouxemos o que você marcou no início.</b><span id="trouxe-t">Confira abaixo, ajuste os detalhes e acrescente o que quiser. Depois é só enviar pelo WhatsApp ou e-mail no resumo.</span></div>
+
+<div class="grp"><h3>🖥️ Computadores e suporte</h3><p>Para quem quer a TI funcionando sem dor de cabeça.</p>
+<label class="op"><input type="checkbox" id="ti"><div><b>TI Tranquila</b><span>Suporte pelo WhatsApp, 1 visita/mês em Aracaju e vigia em cada PC.</span></div><em>R$ 290/mês</em></label>
+<div class="sub2" id="ti-sub"><label>Quantos computadores? <input type="number" id="pcs" min="1" max="200" value="5"></label>
+<label><input type="checkbox" id="plantao"> Plantão 24h (+ R$ 200/mês)</label></div>
+<label class="op"><input type="checkbox" id="prot"><div><b>Empresa Protegida</b><span>Diagnóstico e correção de segurança: backup, antivírus, senhas, Wi-Fi, golpes.</span></div><em>R$ 900</em></label>
+</div>
+
+<div class="grp"><h3>💬 WhatsApp</h3><p>Para não perder cliente por demora na resposta.</p>
+<label class="op"><input type="checkbox" id="atende"><div><b>Atende Sozinho</b><span>Robô que responde na hora, agenda, confirma horários e fila para falar com uma pessoa.</span></div><em>R$ 990 + R$ 149/mês</em></label>
+</div>
+
+<div class="grp"><h3>🌐 Site e presença online</h3><p>Escolha um pacote (ou nenhum).</p>
+<label class="op"><input type="radio" name="site" value=""  checked><div><b>Não preciso agora</b></div></label>
+<label class="op"><input type="radio" name="site" value="unica"><div><b>Página Única</b><span>1 página com WhatsApp, mapa e domínio próprio.</span></div><em>R$ 690 + R$ 49/mês</em></label>
+<label class="op"><input type="radio" name="site" value="prof"><div><b>Site Profissional</b><span>Até 5 páginas, formulário, Google e e-mail @empresa.</span></div><em>R$ 1.490 + R$ 79/mês</em></label>
+<label class="op"><input type="radio" name="site" value="comp"><div><b>Presença Online Completa</b><span>Site + Google Maps + Instagram arrumados + relatório mensal.</span></div><em>R$ 1.990 + R$ 149/mês</em></label>
+<div class="sub2" id="site-sub">
+<label><input type="checkbox" class="ex-site" data-n="Logotipo" data-v="350"> Logotipo (+ R$ 350)</label>
+<label><input type="checkbox" class="ex-site" data-n="Textos escritos pela Cajubyte" data-v="250"> Textos escritos por vocês (+ R$ 250)</label>
+<label><input type="checkbox" class="ex-site" data-n="Catálogo/cardápio" data-v="390"> Catálogo ou cardápio (+ R$ 390)</label>
+<label><input type="checkbox" class="ex-site" data-n="Agendamento online" data-v="490"> Agendamento online (+ R$ 490)</label>
+<label><input type="checkbox" class="ex-site" data-n="Loja virtual" data-v="1490"> Loja virtual em plataforma pronta (+ R$ 1.490)</label>
+</div></div>
+
+<div class="grp"><h3>📲 Aplicativo sob medida</h3><p>O valor final sai depois da conversa — aqui é só uma ideia do tamanho.</p>
+<label class="op"><input type="radio" name="app" value="" checked><div><b>Não preciso agora</b></div></label>
+<label class="op"><input type="radio" name="app" value="simples"><div><b>App Simples</b><span>Uma tarefa principal (pedidos, agenda, catálogo, checklist).</span></div><em>a partir de R$ 2.500</em></label>
+<label class="op"><input type="radio" name="app" value="medio"><div><b>App Médio</b><span>Login, 2–3 tipos de usuário, relatórios, avisos no WhatsApp.</span></div><em>a partir de R$ 5.500</em></label>
+<label class="op"><input type="radio" name="app" value="completo"><div><b>Sistema Completo</b><span>Gestão da empresa, pagamentos, app nas lojas.</span></div><em>a partir de R$ 12.000</em></label>
+<div class="sub2" id="app-sub"><label style="display:block">O que o app precisa fazer? <input type="text" id="appdesc" placeholder="Ex.: controlar ordens de serviço da oficina" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;margin-top:4px"></label></div>
+</div>
+
+<div class="grp dados"><h3>🙋 Seus dados (opcional)</h3><p>Ajuda a já começar a conversa sabendo de quem se trata.</p>
+<label for="nome">Seu nome</label><input id="nome" autocomplete="name">
+<label for="empresa">Empresa e ramo</label><input id="empresa" placeholder="Ex.: Clínica Sorriso – odontologia">
+<label for="cidade">Cidade</label><input id="cidade" value="Aracaju">
+<label for="obs">Quer contar mais alguma coisa?</label><textarea id="obs" rows="3"></textarea>
+</div>
+</form>
+
+<aside class="res" id="resumo" aria-live="polite"><h3>🧾 Seu pacote</h3>
+<div id="itens"></div>
+<div class="aviso">Valores estimados, com base na tabela do site. O preço final é fechado na conversa, antes de qualquer pagamento.</div>
+<a class="btn" id="bwa" href="#" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>
+<a class="btn mail" id="bmail" href="#">Enviar por e-mail</a>
+</aside>
+</div></section></main>
+
+<footer><div class="wrap">© 2026 Cajubyte — TI &amp; Automação · Aracaju/SE · <a href="/">cajubyte.com.br</a> · <a href="mailto:contato@cajubyte.com.br">contato@cajubyte.com.br</a></div></footer>
+
+<script>
+const WA = "5579999999999", EMAIL = "contato@cajubyte.com.br";
+const $ = id => document.getElementById(id);
+const brl = v => "R$ " + Math.round(v).toLocaleString("pt-BR");
+const SITE = {unica:["Página Única",690,49], prof:["Site Profissional",1490,79], comp:["Presença Online Completa",1990,149]};
+const APP = {simples:["App Simples",2500,149], medio:["App Médio",5500,249], completo:["Sistema Completo",12000,390]};
+
+function calcular(){
+  const itens = []; let impl = 0, mes = 0, aPartir = false;
+  const ti = $("ti").checked, at = $("atende").checked;
+  const pcs = Math.max(1, parseInt($("pcs").value) || 1), extraPcs = Math.max(0, pcs - 5) * 40;
+  $("ti-sub").classList.toggle("on", ti);
+  if (ti && at) {                       // TI + WhatsApp = Cajubyte Completo
+    itens.push([`Cajubyte Completo (TI Tranquila + Atende Sozinho) – ${pcs} computador${pcs>1?"es":""}`, 990, 390 + extraPcs]);
+  } else {
+    if (ti) itens.push([`TI Tranquila – ${pcs} computador${pcs>1?"es":""}`, 0, 290 + extraPcs]);
+    if (at) itens.push(["Atende Sozinho (robô de WhatsApp)", 990, 149]);
+  }
+  if (ti && $("plantao").checked) itens.push(["Plantão 24h", 0, 200]);
+  if ($("prot").checked) itens.push(["Empresa Protegida", 900, 0]);
+  const s = document.querySelector("input[name=site]:checked").value;
+  $("site-sub").classList.toggle("on", !!s);
+  if (s) {
+    itens.push([SITE[s][0], SITE[s][1], SITE[s][2]]);
+    document.querySelectorAll(".ex-site:checked").forEach(c => itens.push(["  + " + c.dataset.n, +c.dataset.v, 0]));
+  }
+  const a = document.querySelector("input[name=app]:checked").value;
+  $("app-sub").classList.toggle("on", !!a);
+  if (a) { itens.push([APP[a][0] + ($("appdesc").value.trim() ? ` – ${$("appdesc").value.trim()}` : ""), APP[a][1], APP[a][2], true]); aPartir = true; }
+  itens.forEach(i => { impl += i[1]; mes += i[2]; });
+  return {itens, impl, mes, aPartir};
+}
+
+function mensagem(r){
+  const L = ["Olá! Vim pelo site da Cajubyte e montei este pacote:", ""];
+  r.itens.forEach(i => L.push("• " + i[0].trim()));
+  L.push("", `Estimativa: ${r.aPartir ? "a partir de " : ""}${brl(r.impl)} de implantação + ${brl(r.mes)}/mês`);
+  const d = [["Nome", "nome"], ["Empresa", "empresa"], ["Cidade", "cidade"], ["Observação", "obs"]]
+    .map(([n, id]) => [n, $(id).value.trim()]).filter(x => x[1]);
+  if (d.length) { L.push(""); d.forEach(([n, v]) => L.push(`${n}: ${v}`)); }
+  L.push("", "Podemos conversar?");
+  return L.join("\n");
+}
+
+function atualizar(){
+  const r = calcular(), box = $("itens");
+  if (!r.itens.length) {
+    box.innerHTML = '<p class="vazio">Marque ao lado o que sua empresa precisa. 👈</p>';
+  } else {
+    box.innerHTML = "<ul>" + r.itens.map(i => `<li>${i[0]}<br><small>${i[1] ? (i[3] ? "a partir de " : "") + brl(i[1]) : ""}${i[1] && i[2] ? " + " : ""}${i[2] ? brl(i[2]) + "/mês" : ""}</small></li>`).join("") + "</ul>"
+      + `<div class="tot">Implantação: <b>${r.aPartir ? "a partir de " : ""}${brl(r.impl)}</b></div><div class="tot">Mensalidade: <b>${brl(r.mes)}</b></div>`;
+  }
+  const txt = r.itens.length ? mensagem(r) : "Olá! Vim pelo site da Cajubyte e quero montar um pacote para minha empresa.";
+  $("bwa").href = `https://wa.me/${WA}?text=${encodeURIComponent(txt)}`;
+  $("bmail").href = `mailto:${EMAIL}?subject=${encodeURIComponent("Meu pacote Cajubyte" + ($("empresa").value.trim() ? " – " + $("empresa").value.trim() : ""))}&body=${encodeURIComponent(txt)}`;
+}
+$("f").addEventListener("input", atualizar);
+$("f").addEventListener("change", atualizar);
+// Link pode chegar já marcado: /monte-seu-pacote/?marcar=ti,atende&site=prof&app=medio
+const q = new URLSearchParams(location.search);
+(q.get("marcar") || "").split(",").forEach(id => { if ($(id) && $(id).type === "checkbox") $(id).checked = true; });
+["site", "app"].forEach(n => { const v = q.get(n), el = v && document.querySelector(`input[name=${n}][value="${v}"]`); if (el) el.checked = true; });
+if (q.get("marcar") || q.get("site") || q.get("app")) {
+  $("trouxe").hidden = false;
+  if (q.get("site") || q.get("app")) $("trouxe-t").textContent += " Para site e aplicativo, deixamos marcada a opção mais simples: troque se precisar de mais.";
+}
+atualizar();
+</script>
+</body></html>

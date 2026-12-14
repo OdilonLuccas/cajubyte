@@ -1,0 +1,21 @@
+#!/bin/bash
+# Backup diário: para os programas ~1 min, guarda tudo no HD (restic, criptografado) e copia para o OneDrive.
+set -uo pipefail
+export RESTIC_REPOSITORY=/srv/dados/backups/restic RESTIC_PASSWORD_FILE=/root/.restic-senha
+LOG=/srv/cajubyte/ULTIMO-BACKUP.txt; ok=1
+restic cat config >/dev/null 2>&1 || restic init
+cd /srv/cajubyte && docker compose --profile tailscale stop
+restic backup --tag diario /srv/cajubyte /var/lib/docker/volumes /srv/dados/arquivos /etc /root/.config/rclone /home/odilon/.ssh || ok=0
+docker compose --profile tailscale start
+restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune -q || ok=0
+nuvem="nuvem: não configurada"
+if rclone listremotes 2>/dev/null | grep -q '^onedrive:'; then
+  if rclone sync /srv/dados/backups/restic onedrive:Cajubyte/Backup-Servidor --fast-list -q; then nuvem="nuvem: OK (OneDrive/Cajubyte/Backup-Servidor)"; else nuvem="nuvem: FALHOU"; ok=0; fi
+fi
+[ "$(date +%u)" = 7 ] && { restic check -q || ok=0; }
+echo "$(date '+%d/%m/%Y %H:%M') — $([ $ok = 1 ] && echo OK || echo COM ERRO) — $nuvem" > $LOG
+restic snapshots --compact | tail -4 >> $LOG
+# Avisa o monitor (Uptime Kuma). Se não chegar aviso em 25 h, ou vier "down", o celular recebe alerta.
+PUSH=$(cat /root/.kuma-push-backup 2>/dev/null)
+[ -n "$PUSH" ] && curl -fsS -m 20 -o /dev/null "http://127.0.0.1:3001/api/push/$PUSH?status=$([ $ok = 1 ] && echo up || echo down)&msg=$(echo "$nuvem" | tr ' ' +)" || true
+[ $ok = 1 ]

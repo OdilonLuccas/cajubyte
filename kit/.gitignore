@@ -1,0 +1,11 @@
+# Pastas de clientes reais NÃO vão para o GitHub (dados de clientes / LGPD) — só o modelo
+clientes/*
+!clientes/_MODELO/
+# Segredos
+.env
+*.key
+*service-account*.json
+__pycache__/
+
+# link do painel com a chave (cada instalação tem o seu)
+fila-atendimento/extensao/config-local.json

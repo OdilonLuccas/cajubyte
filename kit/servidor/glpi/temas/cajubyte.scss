@@ -1,0 +1,21 @@
+// Tema Cajubyte para o GLPI — cores da marca (10-Gerador-de-Artes/gerar.py)
+// azul-marinho #12263F · caju #E8542F · amarelo #F6B21A · creme #FFF7EC
+:root[data-glpi-theme="cajubyte"] {
+    --tblr-primary-rgb: 232, 84, 47;           // caju: botões principais
+    --tblr-primary-fg: #ffffff;
+    --tblr-link-color-rgb: 18, 38, 63;         // links em azul-marinho
+    --tblr-link-hover-color-rgb: 232, 84, 47;
+    --glpi-mainmenu-bg: #12263F;               // menu lateral azul-marinho
+    --glpi-mainmenu-fg: #FFF7EC;
+    --glpi-mainmenu-active-bg: #F6B21A;
+    --glpi-mainmenu-active-fg: #12263F;
+    --glpi-helpdesk-header: #FFF7EC;           // faixa do portal do cliente em creme
+    --glpi-palette-color-1: #12263F;
+    --glpi-palette-color-2: #E8542F;
+    --glpi-palette-color-3: #FFF7EC;
+    --glpi-palette-color-4: #F6B21A;
+
+    --glpi-illustrations-gradient-1: #FFF7EC;
+    --glpi-illustrations-gradient-2: #F6B21A;
+    --glpi-illustrations-gradient-3: #E8542F;
+}

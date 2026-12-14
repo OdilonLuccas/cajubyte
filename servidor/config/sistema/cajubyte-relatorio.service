@@ -1,0 +1,6 @@
+[Unit]
+Description=Relatório diário do servidor Cajubyte no WhatsApp
+After=network-online.target docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/cajubyte-relatorio

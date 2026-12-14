@@ -1,0 +1,480 @@
+{
+  "id": "CjbGlpiSuporteWpp",
+  "name": "Cajubyte – Suporte pelo WhatsApp (GLPI)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 🎫 Suporte pelo WhatsApp → GLPI\nO cliente manda mensagem no **WhatsApp de suporte da Cajubyte**:\n- 1ª mensagem com o problema → **abre chamado** no GLPI (na empresa do contato, com tipo e prazo).\n- Mensagens seguintes → vão para o **chamado aberto**. *novo* abre outro.\n- Depois de resolvido, a resposta **1 a 5** vira a **nota** e encerra o chamado.\n\nTambém aceita **formulário/site** (POST `nome, telefone, empresa, problema`).\nContato novo entra *sem empresa*: no GLPI, mova o contato para a empresa certa.\n\n1. Preencha o **⚙️ CONFIG** (tokens do GLPI).\n2. Credencial **WAHA API** nos nós do WhatsApp.\n3. No WAHA da Cajubyte, webhook da sessão → URL de produção de 'Mensagem recebida', evento `message`.",
+        "width": 560,
+        "height": 380,
+        "color": 5
+      },
+      "id": "dd1061d0-199f-4348-a5b0-cde8559f52d4",
+      "name": "Nota e4fc",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cajubyte-suporte-wpp",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "176fd8fd-97e2-45cb-93ee-d3a2e8f38636",
+      "name": "Mensagem recebida (WAHA)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "acc760b8-e8b9-5625-8d3d-d7eff0ac63d2"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.wpp }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "dc67ba82-f9e7-4a66-ac8d-025f7cfe4397",
+      "name": "É WhatsApp?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.waha_url }}/api/{{ $json.waha_sessao }}/lids/{{ String($json.entrada.body.payload.from || '').endsWith('@lid') ? $json.entrada.body.payload.from : 'pn/' + $json.entrada.body.payload.from }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "id": "311d2ac0-12be-477a-9573-c8cf1ba8a9e2",
+      "name": "Descobrir número",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Organiza a mensagem do WhatsApp. Não precisa mexer aqui.\nconst cfg = $('⚙️ CONFIG').first().json;\n// ---- travas de segurança: endereço com senha + número da empresa ----\nconst _w = cfg.entrada;\nif (cfg.segredo_webhook && String((_w.query || {}).segredo || '') !== String(cfg.segredo_webhook)) return [];\nif (cfg.numero_da_empresa) {\n  const _meu = String(((_w.body || {}).me || {}).id || '').replace(/\\D/g, ''), _esp = String(cfg.numero_da_empresa).replace(/\\D/g, '');\n  if (!_meu || _meu.slice(-8) !== _esp.slice(-8)) return [];   // sessão de outro número: não responde\n}\nconst b = $('⚙️ CONFIG').first().json.entrada.body || {};\nconst p = b.payload || {};\nconst chat = p.from || '';\nif (!['message', 'message.any'].includes(b.event)) return [];\nif (!chat || chat.endsWith('@g.us') || chat.includes('status@') || chat.includes('@newsletter')) return [];\nif (p.fromMe) return [];\nconst pn = String(($('Descobrir número').first().json || {}).pn || chat);\nconst d = p._data || {};\nreturn [{ json: { origem: 'whatsapp', chat, telefone: pn.replace(/\\D/g, ''),\n  nome: d.notifyName || (d.Info || {}).PushName || '', texto: String(p.body || '').trim(),\n  midia: !!p.hasMedia, msg_id: p.id || '' } }];"
+      },
+      "id": "0fe94bab-82a6-443b-8116-8af317d6c6c8",
+      "name": "Organizar mensagem",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true }) }}",
+        "options": {}
+      },
+      "id": "799b96b3-820d-4e5a-b72b-d417d05bf994",
+      "name": "OK para o WAHA",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        110,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cajubyte-abrir-chamado",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b5bc7151-ca8e-4cf0-ba21-1564e40c7896",
+      "name": "Formulário (site)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        260
+      ],
+      "webhookId": "41b448cf-0f0b-55ad-93a4-bbef90f7511f"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Formulário do site / Google Forms / atalho: { nome, telefone, empresa, problema }\nconst b = $('⚙️ CONFIG').first().json.entrada.body || {};\nconst fone = String(b.telefone || b.whatsapp || '').replace(/\\D/g, '');\nreturn [{ json: { origem: 'formulario', chat: fone ? fone + '@c.us' : '', telefone: fone,\n  nome: b.nome || b.contato || '', empresa: b.empresa || b.cliente || '',\n  texto: String(b.problema || b.mensagem || '').trim(), midia: false, msg_id: '' } }];"
+      },
+      "id": "ce080400-967d-4ebb-bfce-273159ff7b8e",
+      "name": "Organizar formulário",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ====== PREENCHA AQUI ======\nreturn [{ json: {\n  glpi_url: 'http://glpi/apirest.php',        // API do GLPI (dentro do Docker)\n  glpi_app_token: 'COLE_AQUI_O_APP_TOKEN',     // GLPI > Configurar > Geral > API > cliente da API\n  glpi_user_token: 'COLE_AQUI_O_USER_TOKEN',   // token do usuário n8n-robo\n  glpi_usuario_robo: 'n8n-robo',\n  glpi_link: 'http://127.0.0.1:8090',          // endereço do GLPI no navegador (vai no aviso ao Odilon)\n  waha_url: 'http://waha:3000', waha_sessao: 'default',\n  whatsapp_odilon: '5579999999999@c.us',\n  somente_numeros: [],   // MODO TESTE: ex. ['5579999998888'] => só atende esses números. Vazio = todos\n  // ---- SEGURANÇA (obrigatório em produção) ----\n  segredo_webhook: '',      // senha do endereço: coloque a mesma no fim da URL do webhook no WAHA (...?segredo=ESTA-SENHA). Vazio = sem trava (só teste)\n  numero_da_empresa: '',    // número do WhatsApp DESTA empresa (ex. '5579999999999'). Mensagem que chegar por outro número é ignorada\n  // ---- SUSPENSÃO (cliente com mensalidade atrasada) ----\n  situacao_url: 'http://localhost:5678/webhook/cajubyte-situacao',  // robô \"Situação dos clientes\" (não mude)\n  situacao_segredo: 'TROQUE-ESTE-SEGREDO',   // o mesmo segredo do robô \"Situação dos clientes\"\n  segredo_glpi: '',          // senha dos avisos do GLPI (a mesma de GLPI_WEBHOOK_SEGREDO no configurar_glpi.py). Vazio = sem trava (só teste)\n  formulario_max_por_hora: 5,    // chamados pelo formulário vindos do mesmo lugar (IP) por hora\n  formulario_max_por_numero: 3,  // chamados pelo formulário para o mesmo telefone por dia\n  msg_suspenso: 'Olá! O suporte da Cajubyte para a *{empresa}* está temporariamente suspenso por pendência na mensalidade. Assim que for regularizado, voltamos a atender normalmente. Dúvidas sobre o pagamento? Responda aqui que o Odilon fala com você. 🤝',\n  // palavra-chave → tipo de problema (nome igual ao do GLPI)\n  categorias: [\n    { chaves: ['impressora', 'imprim', 'scanner', 'digitaliz'], nome: 'Impressora' },\n    { chaves: ['internet', 'wifi', 'wi-fi', 'rede', 'roteador', 'sem sinal'], nome: 'Internet e rede (Wi-Fi)' },\n    { chaves: ['e-mail', 'email', 'outlook', 'gmail'], nome: 'E-mail' },\n    { chaves: ['senha', 'login', 'acesso', 'bloquead'], nome: 'Senha e acesso' },\n    { chaves: ['vírus', 'virus', 'hacker', 'invadi', 'golpe', 'phishing'], nome: 'Vírus e segurança' },\n    { chaves: ['backup', 'cópia', 'copia de seguranca'], nome: 'Backup' },\n    { chaves: ['não liga', 'nao liga', 'tela preta'], nome: 'Computador não liga' },\n    { chaves: ['lento', 'travando', 'trava', 'demorando'], nome: 'Computador lento ou travando' },\n    { chaves: ['whatsapp', 'robô', 'robo', 'automação', 'automacao'], nome: 'WhatsApp e robôs (automação)' },\n    { chaves: ['site', 'instagram', 'google'], nome: 'Site e redes sociais' },\n    { chaves: ['instalar', 'instalação', 'instalacao', 'programa', 'sistema'], nome: 'Programas e sistemas' },\n  ],\n  urgente: ['urgente', 'parad', 'sem internet', 'não liga', 'nao liga', 'vírus', 'virus', 'invadi'],\n  entrada: $input.first().json, wpp: !!(($input.first().json.body || {}).payload) }}];"
+      },
+      "id": "52f35349-7792-4270-8f41-d0e2adb89e34",
+      "name": "⚙️ CONFIG",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Abre chamado, anota mensagens no chamado aberto e recebe a nota de 1 a 5. Não precisa mexer aqui.\nconst cfg = $('⚙️ CONFIG').first().json; const e = $input.first().json;\nconst _norm = (t) => String(t || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');\nconst _G = $getWorkflowStaticData('global');\nconst estaSuspenso = async (nome) => {\n  if (!cfg.situacao_url || !cfg.situacao_segredo || cfg.situacao_segredo === 'TROQUE-ESTE-SEGREDO') return false;\n  if (!_G.sit || Date.now() - _G.sit.em > 60e3) {\n    try {\n      const r = await this.helpers.httpRequest({ method: 'POST', url: cfg.situacao_url, json: true, timeout: 4000,\n        body: { segredo: cfg.situacao_segredo, acao: 'consultar' } });\n      _G.sit = { em: Date.now(), lista: r.suspensos || [] };\n    } catch (err) { if (!_G.sit) return false; }\n  }\n  return (_G.sit.lista || []).includes(_norm(nome));\n};\nconst st = $getWorkflowStaticData('global'); st.vistos = st.vistos || []; st.novo = st.novo || {};\nif (e.msg_id) { if (st.vistos.includes(e.msg_id)) return []; st.vistos.push(e.msg_id); st.vistos = st.vistos.slice(-300); }\nconst so = (cfg.somente_numeros || []).map(n => String(n).replace(/\\D/g, '')).filter(n => n.length >= 8);\nif (e.origem === 'whatsapp' && so.length && !so.some(n => e.telefone.endsWith(n.slice(-8)))) return [];\nif (!e.telefone) return [{ json: { ok: false, chat: '', resposta: 'Informe o telefone/WhatsApp para abrir o chamado.' } }];\nif (e.origem === 'formulario') {\n  // proteção contra abuso: limite por lugar (IP) e por telefone\n  st.form = st.form || { ip: {}, fone: {} }; const agoraMs = Date.now();\n  const hh = (cfg.entrada || {}).headers || {}, xff = String(hh['x-forwarded-for'] || '').split(',').map(x => x.trim()).filter(Boolean);\n  const ipf = String(hh['cf-connecting-ip'] || xff[xff.length - 1] || 'local');\n  const conta = (m, k, janela) => { m[k] = (m[k] || []).filter(t => agoraMs - t < janela); m[k].push(agoraMs); return m[k].length; };\n  for (const m of [st.form.ip, st.form.fone]) for (const k of Object.keys(m)) if (!m[k].some(t => agoraMs - t < 864e5)) delete m[k];\n  if (conta(st.form.ip, ipf, 3600e3) > (cfg.formulario_max_por_hora || 5) || conta(st.form.fone, e.telefone, 864e5) > (cfg.formulario_max_por_numero || 3))\n    return [{ json: { ok: false, chat: '', origem: e.origem, resposta: 'Recebemos muitos pedidos seguidos. Tente de novo mais tarde ou chame no WhatsApp.' } }];\n  if (e.telefone.length < 10 || e.telefone.length > 13) return [{ json: { ok: false, chat: '', origem: e.origem, resposta: 'Telefone inválido. Use DDD + número.' } }];\n}\nif (!e.texto && !e.midia) return [];\n\nconst _req = (cfg, method, path, body, extra = {}) => this.helpers.httpRequest({\n  method, url: cfg.glpi_url + path, json: true, body,\n  headers: { 'App-Token': cfg.glpi_app_token, 'Content-Type': 'application/json', ...extra } });\nconst _sess = await _req(cfg, 'GET', '/initSession', undefined, { Authorization: 'user_token ' + cfg.glpi_user_token });\nconst api = (m, p, b) => _req(cfg, m, p, b, { 'Session-Token': _sess.session_token });\nconst lista = async (p) => { try { const r = await api('GET', p); return Array.isArray(r) ? r : []; } catch (e) { return []; } };\nconst fechar = () => api('GET', '/killSession').catch(() => {});\nawait api('POST', '/changeActiveEntities', { entities_id: 0, is_recursive: true });\nconst html2txt = (h) => String(h || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#0?39;/g, \"'\")\n  .replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/p>/gi, '\\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')\n  .replace(/\\n{3,}/g, '\\n\\n').trim();\nconst txt2html = (t) => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\\n/g, '<br>');\nconst quando = (d) => d ? `${d.slice(8, 10)}/${d.slice(5, 7)} às ${d.slice(11, 16)}` : '';\n\nconst agora = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));\nconst sql = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')} ${agora.toTimeString().slice(0, 8)}`;\nconst fone = e.telefone, t = e.texto.toLowerCase();\nlet resposta = '', aviso = '', ticket_id = null;\ntry {\n  // 1) contato (usuário do GLPI com login = número do WhatsApp)\n  let u = (await lista(`/User?searchText[name]=${fone}&range=0-20`)).find(x => x.name === fone);\n  const entidades = await lista('/Entity?range=0-500');\n  if (!u) {\n    // pelo formulário qualquer um digita qualquer empresa: o contato entra \"sem empresa\" e o Odilon confirma no GLPI\n    const ent = e.origem === 'formulario' ? 0 : (entidades.find(x => e.empresa && x.name.toLowerCase() === e.empresa.toLowerCase()) || { id: 0 }).id;\n    try {\n      const r = await api('POST', '/User', { input: { name: fone, realname: e.nome || 'Contato WhatsApp', mobile: fone,\n        phone2: e.chat, entities_id: ent, is_active: 1, _profiles_id: 1, _entities_id: ent, _is_recursive: 0,\n        comment: 'Criado pelo robô de suporte (WhatsApp/formulário)' } });\n      u = await api('GET', `/User/${r.id}`);\n    } catch (err) {\n      // 2 mensagens seguidas do mesmo contato novo: a outra execução acabou de cadastrar a pessoa → usa esse cadastro\n      for (let i = 0; i < 5 && !u; i++) {\n        await new Promise(ok => setTimeout(ok, 800));\n        u = (await lista(`/User?searchText[name]=${fone}&range=0-20`)).find(x => x.name === fone);\n      }\n      if (!u) throw err;\n    }\n  } else if (e.origem !== 'formulario' && e.chat && u.phone2 !== e.chat) {\n    await api('PUT', `/User/${u.id}`, { input: { phone2: e.chat } });\n  }\n  const ent = u.entities_id || 0;\n  const empresa = (entidades.find(x => x.id === ent) || {}).name || 'sem empresa';\n  // empresa suspensa (mensalidade atrasada): não abre nem anota chamado; avisa o contato e o Odilon\n  if (ent && await estaSuspenso(empresa)) {\n    return [{ json: { ok: true, chat: e.chat, ticket_id: null, origem: e.origem,\n      resposta: String(cfg.msg_suspenso || '').replace('{empresa}', empresa),\n      aviso: `⛔ *${empresa}* está SUSPENSA e ${e.nome || fone} escreveu no suporte:\\n\"${e.texto.slice(0, 300)}\"\\n(nenhum chamado foi aberto)` } }];\n  }\n\n  // 2) chamados desse contato\n  const ids = [...new Set((await lista(`/User/${u.id}/Ticket_User?range=0-500`)).filter(x => x.type === 1).map(x => x.tickets_id))];\n  const tks = [];\n  for (const id of ids.sort((a, b) => b - a).slice(0, 15)) { try { tks.push(await api('GET', `/Ticket/${id}`)); } catch (err) {} }\n  const aberto = tks.find(x => x.status >= 1 && x.status <= 4);\n  const resolvido = tks.find(x => x.status === 5);\n  const nota = /^\\s*([1-5])\\s*(⭐|estrelas?)?\\s*$/i.exec(e.texto);\n  const pediuNovo = /^(novo|novo chamado|abrir chamado|outro chamado)$/i.test(t);\n  const forcarNovo = e.origem === 'formulario' || st.novo[fone];\n\n  if (e.origem === 'whatsapp' && nota && resolvido) {  // número 1-5 com chamado resolvido = nota (mesmo havendo outro aberto)\n    // 3a) nota da pesquisa de satisfação → encerra o chamado\n    ticket_id = resolvido.id;\n    await api('PUT', `/Ticket/${resolvido.id}`, { input: { status: 6 } }).catch(() => {});\n    // a pesquisa do GLPI é identificada pelo número do chamado; só quem abriu o chamado pode responder,\n    // então, se o chamado não foi aberto pelo robô, ele entra como solicitante só para gravar a nota\n    const tid = resolvido.id, dados = { tickets_id: tid, satisfaction: Number(nota[1]), comment: 'Nota dada pelo WhatsApp' };\n    if (!(await lista(`/Ticket/${tid}/TicketSatisfaction`)).length)\n      await api('POST', '/TicketSatisfaction', { input: { tickets_id: tid, type: 1, date_begin: sql } }).catch(() => {});\n    try { await api('PUT', `/TicketSatisfaction/${tid}`, { input: dados }); }\n    catch (err) {\n      const robo = (await lista(`/User?searchText[name]=${cfg.glpi_usuario_robo}`)).find(x => x.name === cfg.glpi_usuario_robo);\n      const tu = await api('POST', '/Ticket_User', { input: { tickets_id: tid, users_id: robo.id, type: 1 } });\n      try { await api('PUT', `/TicketSatisfaction/${tid}`, { input: dados }); }\n      finally { await api('DELETE', `/Ticket_User/${tu.id}`).catch(() => {}); }\n    }\n    resposta = `Obrigado pela nota *${nota[1]}*! ⭐ O chamado #${resolvido.id} foi encerrado. Precisando, é só chamar aqui.`;\n    aviso = `⭐ Nota ${nota[1]} no chamado #${resolvido.id} (${empresa})`;\n  } else if (pediuNovo) {\n    st.novo[fone] = true;\n    resposta = 'Certo! Descreva o novo problema numa mensagem (ex.: _\"a impressora do caixa não imprime\"_) que eu abro outro chamado. 📝';\n  } else if (!forcarNovo && (aberto || resolvido) && e.origem === 'whatsapp') {\n    // 3b) acrescenta a mensagem ao chamado em andamento\n    const alvo = aberto || resolvido; ticket_id = alvo.id;\n    const conteudo = e.texto ? txt2html(e.texto) : '📎 Enviou um arquivo/foto pelo WhatsApp (ver no celular).';\n    await api('POST', '/ITILFollowup', { input: { itemtype: 'Ticket', items_id: alvo.id, is_private: 0,\n      content: `<p><b>${txt2html(u.realname || fone)} (WhatsApp):</b><br>${conteudo}</p>` } });\n    if (alvo.status === 5) {\n      await api('PUT', `/Ticket/${alvo.id}`, { input: { status: 2 } }).catch(() => api('PUT', `/Ticket/${alvo.id}`, { input: { status: 1 } }).catch(() => {}));\n      resposta = `Entendi, reabri o chamado *#${alvo.id}* e vamos olhar de novo. 🔄`;\n      aviso = `🔄 Chamado #${alvo.id} REABERTO (${empresa}): ${e.texto || '(arquivo)'}`;\n    } else {\n      resposta = `Anotei no seu chamado *#${alvo.id}* ✅. Para abrir um chamado diferente, envie *novo*.`;\n      aviso = `💬 Nova mensagem no chamado #${alvo.id} (${empresa}): ${e.texto || '(arquivo)'}`;\n    }\n  } else if (e.origem === 'whatsapp' && e.texto.length < 15 && !e.midia) {\n    // 3c) \"oi\", \"bom dia\"... pede a descrição\n    resposta = `Olá${u.realname && u.realname !== 'Contato WhatsApp' ? ', ' + u.realname.split(' ')[0] : ''}! 👋 Aqui é o suporte da *Cajubyte*.\\nDescreva o problema numa mensagem (ex.: _\"o computador da recepção está muito lento\"_) que eu abro o chamado na hora.`;\n  } else {\n    // 3d) abre o chamado\n    delete st.novo[fone];\n    const cats = await lista('/ITILCategory?range=0-300');\n    const regra = (cfg.categorias || []).find(c => c.chaves.some(k => t.includes(k)));\n    const cat = regra ? (cats.find(c => c.name === regra.nome) || {}).id : (cats.find(c => c.name === 'Outros') || {}).id;\n    const tipos = await lista('/RequestType?range=0-100');\n    const origemNome = e.origem === 'whatsapp' ? 'WhatsApp' : 'Formulário';\n    const reqtype = (tipos.find(x => x.name === origemNome) || {}).id;\n    const urg = (cfg.urgente || []).some(k => t.includes(k)) ? 4 : 3;\n    const titulo = (e.texto.split('\\n')[0] || 'Chamado pelo WhatsApp').slice(0, 80);\n    const r = await api('POST', '/Ticket', { input: { name: titulo, entities_id: ent, type: 1, urgency: urg,\n      content: `<p>${txt2html(e.texto) || '📎 Arquivo/foto enviado pelo WhatsApp.'}</p><p><i>Aberto por ${txt2html(u.realname || fone)} – ${fone} (${origemNome})</i></p>`,\n      itilcategories_id: cat || 0, requesttypes_id: reqtype || 1, _users_id_requester: u.id } });\n    ticket_id = r.id;\n    const tk = await api('GET', `/Ticket/${r.id}`);\n    resposta = `✅ Chamado *#${r.id}* aberto: _${titulo}_` +\n      (tk.time_to_own ? `\\n⏱️ Primeira resposta até *${quando(tk.time_to_own)}*.` : '') +\n      `\\nSe quiser mandar mais detalhes ou uma foto, é só enviar aqui.`;\n    if (!ent) aviso = `⚠️ Chamado #${r.id} de contato SEM EMPRESA (${fone} – ${u.realname}). No GLPI, mova o contato para a empresa certa.`;\n  }\n} finally { await fechar(); }\n// formulário: a confirmação aparece no site; o robô NÃO manda WhatsApp para número digitado por alguém\nif (e.origem === 'formulario' && aviso) aviso += `\\n⚠️ Veio do formulário (não verificado)${e.empresa ? ': disse ser da ' + e.empresa : ''}. Confira o contato antes de responder.`;\nreturn [{ json: { ok: true, chat: e.origem === 'formulario' ? '' : e.chat, resposta, aviso, ticket_id, origem: e.origem } }];"
+      },
+      "id": "05089f80-6602-4f73-9726-4072739f8935",
+      "name": "Tratar no GLPI",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.chat && $json.resposta ? true : false }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a03be8bd-566f-4ab5-a067-a78817a6a28f",
+      "name": "Tem WhatsApp?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('⚙️ CONFIG').first().json.waha_url }}/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: $('⚙️ CONFIG').first().json.waha_sessao, chatId: $json.chat, text: $json.resposta }) }}",
+        "options": {}
+      },
+      "id": "99f970da-a74e-4330-9a9a-4f99fabaa859",
+      "name": "Responder no WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        -40
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.aviso ? true : false }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "47f2c81b-1c37-4ff1-8ca7-e0b9a6954da4",
+      "name": "Avisar Odilon?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('⚙️ CONFIG').first().json.waha_url }}/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: $('⚙️ CONFIG').first().json.waha_sessao, chatId: $('⚙️ CONFIG').first().json.whatsapp_odilon, text: $('Tratar no GLPI').first().json.aviso }) }}",
+        "options": {}
+      },
+      "id": "8e7bee4d-bf90-44d4-b60a-fe268c5b86d7",
+      "name": "Aviso para o Odilon",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        200
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.origem }}",
+              "rightValue": "formulario",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e28d9630-2821-414a-ac14-d662aa1d9d85",
+      "name": "Veio do formulário?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: $json.ok, chamado: $json.ticket_id, mensagem: $json.resposta }) }}",
+        "options": {}
+      },
+      "id": "9e6af3d9-22d1-4103-8e6d-6d3d3d974783",
+      "name": "Responder formulário",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        400
+      ]
+    }
+  ],
+  "connections": {
+    "Mensagem recebida (WAHA)": {
+      "main": [
+        [
+          {
+            "node": "OK para o WAHA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OK para o WAHA": {
+      "main": [
+        [
+          {
+            "node": "⚙️ CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formulário (site)": {
+      "main": [
+        [
+          {
+            "node": "⚙️ CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⚙️ CONFIG": {
+      "main": [
+        [
+          {
+            "node": "É WhatsApp?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "É WhatsApp?": {
+      "main": [
+        [
+          {
+            "node": "Descobrir número",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Organizar formulário",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Descobrir número": {
+      "main": [
+        [
+          {
+            "node": "Organizar mensagem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Organizar mensagem": {
+      "main": [
+        [
+          {
+            "node": "Tratar no GLPI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Organizar formulário": {
+      "main": [
+        [
+          {
+            "node": "Tratar no GLPI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tratar no GLPI": {
+      "main": [
+        [
+          {
+            "node": "Tem WhatsApp?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Avisar Odilon?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Veio do formulário?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tem WhatsApp?": {
+      "main": [
+        [
+          {
+            "node": "Responder no WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Avisar Odilon?": {
+      "main": [
+        [
+          {
+            "node": "Aviso para o Odilon",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Veio do formulário?": {
+      "main": [
+        [
+          {
+            "node": "Responder formulário",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {}
+}

@@ -1,0 +1,151 @@
+{
+  "id": "CjbMonitorPcsPrep",
+  "name": "Cajubyte – Monitoramento: preparar tabelas",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 🧰 Preparar as tabelas do monitoramento\nClique em **Executar fluxo** uma vez. Cria as tabelas `monitor_pcs` e `monitor_mudancas` (se já existirem, não mexe).",
+        "width": 420,
+        "height": 180,
+        "color": 5
+      },
+      "id": "cbf58dff-fcf0-4652-a6d2-98e851172f33",
+      "name": "Nota ae01",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -220
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "38e9c012-9783-49dd-9076-e9fd2bd27874",
+      "name": "Clique para executar",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "monitor_pcs",
+        "columns": {
+          "column": [
+            {
+              "name": "pc_id",
+              "type": "string"
+            },
+            {
+              "name": "emp_id",
+              "type": "string"
+            },
+            {
+              "name": "dados",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "131b0f74-eba1-4c16-930d-4497704b0e00",
+      "name": "Tabela dos PCs",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "monitor_mudancas",
+        "columns": {
+          "column": [
+            {
+              "name": "em",
+              "type": "number"
+            },
+            {
+              "name": "emp_id",
+              "type": "string"
+            },
+            {
+              "name": "pc_id",
+              "type": "string"
+            },
+            {
+              "name": "pc",
+              "type": "string"
+            },
+            {
+              "name": "empresa",
+              "type": "string"
+            },
+            {
+              "name": "texto",
+              "type": "string"
+            },
+            {
+              "name": "quem",
+              "type": "string"
+            },
+            {
+              "name": "grave",
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "22172081-458a-4364-be98-b503ab2faeaf",
+      "name": "Tabela das mudanças",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Clique para executar": {
+      "main": [
+        [
+          {
+            "node": "Tabela dos PCs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tabela dos PCs": {
+      "main": [
+        [
+          {
+            "node": "Tabela das mudanças",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {}
+}

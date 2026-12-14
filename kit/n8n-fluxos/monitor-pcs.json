@@ -1,0 +1,1167 @@
+{
+  "id": "CjbMonitorPcs",
+  "name": "Cajubyte – Monitoramento dos PCs",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 🖥️ Monitoramento dos PCs\nCada PC roda o **vigia** (`scripts-windows/monitor/instalar-monitor.ps1`) a cada 2 h e manda um resumo para cá.\nComparamos com a vez anterior e avisamos o Odilon no WhatsApp **só quando muda** (problema novo, programa de acesso remoto, usuário virou administrador, vírus…).\n\n**Painel:** `https://SEU-N8N/webhook/cajubyte-pcs-painel?chave=CHAVE` (chave_admin = todos os clientes; chave da empresa = só os PCs dela).\n\n1. Rode **uma vez** o fluxo *Monitoramento – preparar tabelas*.\n2. Preencha o ⚙️ CONFIG (chaves novas!).\n3. Credencial **WAHA API** no nó *Avisar o Odilon*.\n4. Ative.",
+        "width": 580,
+        "height": 360,
+        "color": 5
+      },
+      "id": "dab4bb6f-9e01-4066-88a6-3db5c51f0581",
+      "name": "Nota 9273",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -140,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cajubyte-pcs",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "74eed4c4-6e68-4287-8c31-fa11e8d51d57",
+      "name": "Relatório do PC (POST)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "41e98482-8668-5cf2-a2f4-181cad3990b0"
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "cajubyte-pcs-painel",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "4a405d03-4f83-423b-93b1-40771585a496",
+      "name": "Painel (GET)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        180
+      ],
+      "webhookId": "153cba3c-1a4f-5da3-b6f1-ae4472ddbabe"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "5 * * * *"
+            }
+          ]
+        }
+      },
+      "id": "65cf74f8-fb24-4f06-918b-baaec3616c4e",
+      "name": "A cada hora",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ====== PREENCHA AQUI ======\nreturn [{ json: {\n  // Uma linha por empresa, cada uma com a SUA chave (`openssl rand -hex 16`). A chave vai no instalador do vigia\n  // (-Chave) e no link do painel do cliente. Nome IGUAL ao da planilha Clientes (para a suspensão).\n  empresas: [\n    { id: 'cafe-exemplo', nome: 'Café Exemplo', chave: 'TROQUE-ESTA-CHAVE' },\n  ],\n  chave_admin: 'TROQUE-ESTA-CHAVE-ADMIN',   // SÓ a Cajubyte: painel com TODOS os clientes. Nunca entregue a cliente\n  waha_url: 'http://waha:3000', waha_sessao: 'default',\n  whatsapp_odilon: '5579999999999@c.us',    // recebe os avisos\n  sem_contato_horas: 72,     // PC sem dar sinal por mais que isso => aviso (72 h cobre o fim de semana)\n  avisar_atencao: false,     // true = avisa também os amarelos (⚠️). Falso = só no painel\n  avisar_servicos: false,    // true = avisa todo serviço novo instalado (muitos vêm do Windows Update)\n  avisos_de: 7, avisos_ate: 21,   // fora desse horário, só o que é GRAVE chega na hora; o resto chega às 7h\n  guardar_mudancas_dias: 90, // histórico de mudanças apagado depois disso\n  // programas que merecem alerta especial (muito usados em golpes de \"acesso remoto\")\n  programas_suspeitos: ['anydesk', 'teamviewer', 'rustdesk', 'ultraviewer', 'supremo', 'ammyy', 'remote utilities', 'splashtop', 'screenconnect', 'quick assist'],\n  // botão \"Acesso remoto\" no painel: 'id-da-empresa/NOME-DO-PC': 'link do MeshCentral'\n  acesso_remoto: {\n    // 'cafe-exemplo/PC-RECEPCAO': 'https://mesh.cajubyte.com.br/?gotonode=XXXX',\n  },\n  // ---- GLPI: cada PC entra SOZINHO em Parque > Computadores, na entidade da empresa (vazio = desligado) ----\n  // A entidade é a que tem o MESMO nome da empresa acima (ou ponha glpi_entidade: 'Nome no GLPI' na linha da empresa).\n  // Atualiza na 1ª vez, quando muda algo do equipamento e 1 vez por dia.\n  glpi_url: '',                       // ex. 'http://glpi/apirest.php' (o mesmo do robô de suporte)\n  glpi_app_token: '', glpi_user_token: '',\n  situacao_url: 'http://localhost:5678/webhook/cajubyte-situacao',\n  situacao_segredo: 'TROQUE-ESTE-SEGREDO',\n  entrada: $input.first().json,\n}}];"
+      },
+      "id": "10fde5d3-35a3-494a-86f4-a610bed45f64",
+      "name": "⚙️ CONFIG",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('⚙️ CONFIG').first().json;\nconst G = $getWorkflowStaticData('global'); G.falhas = G.falhas || {}; G.pendentes = G.pendentes || [];\nconst agora = Date.now();\nconst _norm = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');\nconst estaSuspenso = async (nome) => {\n  if (!cfg.situacao_url || !cfg.situacao_segredo || cfg.situacao_segredo === 'TROQUE-ESTE-SEGREDO') return false;\n  if (!G.sit || agora - G.sit.em > 60e3) {\n    try { const r = await this.helpers.httpRequest({ method: 'POST', url: cfg.situacao_url, json: true, timeout: 4000,\n            body: { segredo: cfg.situacao_segredo, acao: 'consultar' } }); G.sit = { em: agora, lista: r.suspensos || [] }; }\n    catch (err) { if (!G.sit) return false; }\n  }\n  return (G.sit.lista || []).includes(_norm(nome));\n};\n// avisos: fora do horário só os graves saem na hora; o resto espera o horário\nconst _hora = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;\nconst noHorario = _hora >= (cfg.avisos_de ?? 7) && _hora < (cfg.avisos_ate ?? 21);\nconst entrega = (lista) => {\n  const ja = [];\n  for (const a of lista) (a.grave || noHorario ? ja : G.pendentes).push(a.texto);\n  if (noHorario && G.pendentes.length) { ja.unshift(...G.pendentes); G.pendentes = []; }\n  G.pendentes = G.pendentes.slice(-100);\n  return ja;\n};\nconst logs = [];\nconst registra = (p, texto, quem, grave, em) => logs.push({ em: em || agora, emp_id: p.emp_id, pc_id: p.pc_id, pc: p.pc, empresa: p.empresa,\n  texto: String(texto).slice(0, 300), quem: String(quem || '').slice(0, 80), grave: !!grave });\nconst ler = (row) => { try { return JSON.parse(row.dados || '{}'); } catch (e) { return {}; } };\n// Confere a chave e decide o caminho. Não precisa mexer aqui.\nconst w = cfg.entrada || {};\nconst url = String(w.webhookUrl || '');\nconst origem = !w.headers ? 'relogio' : (url.includes('cajubyte-pcs-painel') ? 'web' : 'relatorio');\nconst responde = (o, status = 200, ctype = 'application/json; charset=utf-8') =>\n  [{ json: { etapa: 'responder', status, ctype, corpo: typeof o === 'string' ? o : JSON.stringify(o) } }];\nif (origem === 'relogio') return [{ json: { etapa: 'relogio' } }];\nconst h = w.headers || {};\nconst xff = String(h['x-forwarded-for'] || '').split(',').map(x => x.trim()).filter(Boolean);\nconst ip = String(h['cf-connecting-ip'] || xff[xff.length - 1] || '');\nfor (const k of Object.keys(G.falhas)) if (agora - G.falhas[k].desde > 3600e3) delete G.falhas[k];\nconst fl = ip ? G.falhas[ip] : null;\nif (fl && fl.ate > agora) return responde({ erro: 'muitas tentativas erradas; tente mais tarde' }, 429);\nconst iguais = (a, b) => { a = String(a); b = String(b); let d = a.length ^ b.length; for (let i = 0; i < Math.max(a.length, b.length); i++) d |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0); return d === 0; };\nconst boa = (c) => c && String(c).length >= 16 && !String(c).startsWith('TROQUE');\nconst q = origem === 'web' ? (w.query || {}) : ((w.body && typeof w.body === 'object') ? w.body : {});\nlet admin = false, emp = null;\nif (boa(cfg.chave_admin) && iguais(cfg.chave_admin, q.chave || '')) admin = true;\nelse emp = (cfg.empresas || []).find(e => boa(e.chave) && iguais(e.chave, q.chave || '')) || null;\nif (!admin && !emp) {\n  const r = (fl && agora - fl.desde < 15 * 60e3) ? fl : { n: 0, desde: agora };\n  r.n++; if (r.n >= 10) r.ate = agora + 15 * 60e3; if (ip) G.falhas[ip] = r;\n  return responde({ erro: 'chave inválida' }, 401);\n}\nif (ip) delete G.falhas[ip];\n\nif (origem === 'web') {\n  const acao = q.acao || 'painel';\n  if (emp && await estaSuspenso(emp.nome)) {\n    if (acao === 'painel') return responde('<!doctype html><meta charset=\"utf-8\"><title>Suspenso</title><body style=\"font-family:sans-serif;background:#FFF7EC;color:#12263F;text-align:center;padding:60px 20px\"><h1>⛔ Monitoramento suspenso</h1><p>Suspenso por pendência na mensalidade. Fale com a Cajubyte para reativar.</p></body>', 403, 'text/html; charset=utf-8');\n    return responde({ erro: 'suspenso' }, 403);\n  }\n  if (acao === 'painel') return responde(\"<!DOCTYPE html>\\n<html lang=\\\"pt-BR\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<meta name=\\\"viewport\\\" content=\\\"width=device-width, initial-scale=1\\\">\\n<title>Computadores \\u2013 Cajubyte</title>\\n<style>\\n  :root { --navy:#12263F; --caju:#E8542F; --amarelo:#F6B21A; --creme:#FFF7EC; --verde:#2BB673; --cinza:#6b7280; }\\n  * { box-sizing: border-box; }\\n  body { margin:0; font-family: system-ui, -apple-system, \\\"Segoe UI\\\", Roboto, sans-serif; background: var(--creme); color: var(--navy); }\\n  header { background: var(--navy); color: var(--creme); padding: 12px 16px; display:flex; align-items:center; gap:12px; position: sticky; top:0; z-index:2; flex-wrap: wrap; }\\n  header h1 { font-size: 18px; margin:0; flex:1; }\\n  header h1 b { color: var(--amarelo); }\\n  header select, header input { border:0; border-radius:8px; padding:6px 8px; font-size:14px; }\\n  .stats { display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; padding: 12px 16px 4px; }\\n  .stat { background:#fff; border-radius:12px; padding:10px 12px; box-shadow: 0 1px 3px rgba(18,38,63,.08); cursor:pointer; border:2px solid transparent; }\\n  .stat.ativo { border-color: var(--navy); }\\n  .stat .v { font-size: 24px; font-weight: 800; } .stat .r { font-size: 12px; color: var(--cinza); }\\n  .stat.p .v { color: var(--caju); } .stat.a .v { color: #b07d00; } .stat.s .v { color: var(--cinza); }\\n  main { padding: 8px 16px 24px; display:grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap:10px; }\\n  .vazio { grid-column: 1 / -1; text-align:center; color: var(--cinza); padding: 40px 10px; font-size: 16px; }\\n  .pc { background:#fff; border-radius:14px; padding:12px 14px; border-left: 6px solid var(--verde); box-shadow: 0 1px 3px rgba(18,38,63,.1); cursor:pointer; }\\n  .pc.atencao { border-left-color: var(--amarelo); } .pc.problema { border-left-color: var(--caju); } .pc.off { border-left-color: #9ca3af; opacity:.85; }\\n  .topo { display:flex; justify-content: space-between; gap:8px; align-items: baseline; }\\n  .nome { font-weight: 800; font-size: 16px; } .emp { font-size: 12px; color: var(--cinza); }\\n  .det { font-size: 13px; color: var(--cinza); margin-top:2px; }\\n  .lst { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; }\\n  .lst li { padding: 2px 0; }\\n  .tudo { display:none; margin-top: 10px; border-top: 1px solid #eee; padding-top: 8px; font-size: 13px; }\\n  .pc.aberto .tudo { display:block; }\\n  table { width:100%; border-collapse: collapse; } td { padding: 3px 4px; border-bottom: 1px solid #f2f2f2; vertical-align: top; }\\n  .st { width: 18px; }\\n  .btns { display:flex; gap:6px; margin-top:8px; flex-wrap: wrap; }\\n  button, .btn { border:0; border-radius: 10px; padding: 7px 11px; font-weight:700; cursor:pointer; font-size: 13px; text-decoration:none; }\\n  .rem { background: var(--navy); color: var(--creme); } .esq { background: transparent; color: var(--cinza); font-weight:500; }\\n  h2 { font-size: 16px; margin: 8px 16px 6px; }\\n  .log { margin: 0 16px 30px; background:#fff; border-radius:12px; padding: 6px 12px; font-size: 13px; box-shadow: 0 1px 3px rgba(18,38,63,.08); }\\n  .log div { padding: 5px 0; border-bottom: 1px solid #f2f2f2; } .log .g { color: #8a1c0e; font-weight: 600; }\\n  .erro { background: #fdecea; color: #8a1c0e; margin: 10px 16px 0; padding: 10px; border-radius: 10px; display:none; }\\n  .quem { background: #eef2ff; color: #283a8a; border-radius: 6px; padding: 0 5px; font-size: 12px; }\\n  @media (max-width: 520px) { .stats { grid-template-columns: 1fr 1fr; } }\\n</style>\\n</head>\\n<body>\\n<header>\\n  <h1>\\ud83d\\udda5\\ufe0f Computadores <b id=\\\"titulo\\\"></b></h1>\\n  <select id=\\\"filtroEmp\\\" style=\\\"display:none\\\"></select>\\n  <input id=\\\"busca\\\" placeholder=\\\"procurar PC ou usu\\u00e1rio\\\" size=\\\"16\\\">\\n  <span id=\\\"atualizado\\\" style=\\\"font-size:12px;opacity:.8\\\"></span>\\n</header>\\n<div class=\\\"erro\\\" id=\\\"erro\\\"></div>\\n<section class=\\\"stats\\\">\\n  <div class=\\\"stat\\\" data-f=\\\"\\\"><div class=\\\"v\\\" id=\\\"nTotal\\\">\\u2013</div><div class=\\\"r\\\">computadores</div></div>\\n  <div class=\\\"stat p\\\" data-f=\\\"problema\\\"><div class=\\\"v\\\" id=\\\"nProb\\\">\\u2013</div><div class=\\\"r\\\">com problema</div></div>\\n  <div class=\\\"stat a\\\" data-f=\\\"atencao\\\"><div class=\\\"v\\\" id=\\\"nAten\\\">\\u2013</div><div class=\\\"r\\\">pedem aten\\u00e7\\u00e3o</div></div>\\n  <div class=\\\"stat s\\\" data-f=\\\"off\\\"><div class=\\\"v\\\" id=\\\"nOff\\\">\\u2013</div><div class=\\\"r\\\">sem contato</div></div>\\n</section>\\n<main id=\\\"lista\\\"><div class=\\\"vazio\\\">Carregando\\u2026</div></main>\\n<h2>\\u00daltimas mudan\\u00e7as</h2>\\n<div class=\\\"log\\\" id=\\\"log\\\"></div>\\n<script>\\nconst P = new URLSearchParams(location.search);\\nconst CHAVE = P.get('chave') || '';\\nconst BASE = location.origin + location.pathname;                       // .../webhook/cajubyte-pcs-painel\\nconst ACAO = BASE.replace(/-painel\\\\/?$/, '');                           // .../webhook/cajubyte-pcs\\nlet dados = null, filtro = '', abertos = new Set();\\nconst $ = (id) => document.getElementById(id);\\nconst esc = (t) => String(t ?? '').replace(/[&<>\\\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\\\"':'&quot;'}[c]));\\nconst ha = (ms) => { const m = (Date.now() - ms) / 60000; return m < 60 ? Math.max(1, Math.round(m)) + ' min' : m < 2880 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' dias'; };\\nconst ICO = { problema: '\\u26d4', atencao: '\\u26a0\\ufe0f', ok: '\\u2705', info: '\\u2139\\ufe0f' };\\nconst estado = (p) => p.sem_contato ? 'off' : p.resumo.problema ? 'problema' : p.resumo.atencao ? 'atencao' : 'ok';\\n\\nfunction render() {\\n  if (!dados) return;\\n  const emp = $('filtroEmp').value, q = $('busca').value.toLowerCase().trim();\\n  let pcs = (dados.pcs || []).filter(p => (!emp || p.empresa === emp) && (!q || (p.pc + ' ' + p.usuario + ' ' + p.empresa).toLowerCase().includes(q)));\\n  $('nTotal').textContent = pcs.length;\\n  $('nProb').textContent = pcs.filter(p => estado(p) === 'problema').length;\\n  $('nAten').textContent = pcs.filter(p => estado(p) === 'atencao').length;\\n  $('nOff').textContent = pcs.filter(p => estado(p) === 'off').length;\\n  document.querySelectorAll('.stat').forEach(s => s.classList.toggle('ativo', s.dataset.f === filtro && !!filtro));\\n  if (filtro) pcs = pcs.filter(p => estado(p) === filtro);\\n  const peso = { problema: 0, off: 1, atencao: 2, ok: 3 };\\n  pcs.sort((a, b) => peso[estado(a)] - peso[estado(b)] || a.empresa.localeCompare(b.empresa) || a.pc.localeCompare(b.pc));\\n  $('atualizado').textContent = 'atualizado ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });\\n  if (!pcs.length) { $('lista').innerHTML = `<div class=\\\"vazio\\\">${(dados.pcs || []).length ? 'Nenhum computador neste filtro.' : 'Nenhum computador ainda. Instale o vigia (instalar-monitor.ps1) no primeiro PC.'}</div>`; }\\n  else $('lista').innerHTML = pcs.map(p => {\\n    const e = estado(p), ruins = p.itens.filter(i => i.status === 'problema' || i.status === 'atencao');\\n    const evs = (dados.log || []).filter(l => l.pc_id === p.id).slice(0, 8);\\n    return `<div class=\\\"pc ${e === 'ok' ? '' : e} ${abertos.has(p.id) ? 'aberto' : ''}\\\" data-id=\\\"${esc(p.id)}\\\">\\n      <div class=\\\"topo\\\"><div><div class=\\\"nome\\\">${e === 'off' ? '\\ud83d\\udca4' : ICO[e]} ${esc(p.pc)}</div>${dados.admin ? `<div class=\\\"emp\\\">${esc(p.empresa)}</div>` : ''}</div>\\n        <div class=\\\"det\\\" title=\\\"${new Date(p.ultimo).toLocaleString('pt-BR')}\\\">${e === 'off' ? '<b>sem contato h\\u00e1 ' + ha(p.ultimo) + '</b>' : 'h\\u00e1 ' + ha(p.ultimo)}</div></div>\\n      <div class=\\\"det\\\">\\ud83d\\udc64 ${esc(p.usuario || 'ningu\\u00e9m conectado')}</div>\\n      <ul class=\\\"lst\\\">${ruins.length ? ruins.map(i => `<li>${ICO[i.status]} ${esc(i.item)}: ${esc(i.valor)}</li>`).join('') : '<li>\\u2705 Tudo certo</li>'}</ul>\\n      <div class=\\\"tudo\\\">\\n        <table>${p.itens.map(i => `<tr><td class=\\\"st\\\">${ICO[i.status] || ''}</td><td>${esc(i.item)}</td><td>${esc(i.valor)}</td></tr>`).join('')}</table>\\n        <div class=\\\"det\\\" style=\\\"margin-top:6px\\\">${p.programas_qtd} programas instalados</div>\\n        ${evs.length ? '<div style=\\\"margin-top:6px\\\"><b>Mudan\\u00e7as recentes</b>' + evs.map(l => `<div class=\\\"det\\\">${new Date(l.em).toLocaleString('pt-BR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'})} \\u00b7 ${esc(l.texto)} ${l.quem ? '<span class=\\\"quem\\\">por ' + esc(l.quem) + '</span>' : ''}</div>`).join('') + '</div>' : ''}\\n        <div class=\\\"btns\\\">\\n          ${p.remoto ? `<a class=\\\"btn rem\\\" href=\\\"${esc(p.remoto)}\\\" target=\\\"_blank\\\" rel=\\\"noopener\\\">\\ud83d\\uddb1\\ufe0f Acesso remoto</a>` : ''}\\n          ${dados.admin ? `<button class=\\\"esq\\\" data-esquecer=\\\"${esc(p.id)}\\\" title=\\\"Para PC que foi formatado ou saiu da empresa\\\">esquecer PC</button>` : ''}\\n        </div>\\n      </div></div>`;\\n  }).join('');\\n  const log = (dados.log || []).filter(l => (!emp || l.empresa === emp)).slice(0, 60);\\n  $('log').innerHTML = log.length ? log.map(l => `<div class=\\\"${l.grave ? 'g' : ''}\\\">${new Date(l.em).toLocaleString('pt-BR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'})} \\u00b7 <b>${esc(l.pc)}</b>${dados.admin ? ' (' + esc(l.empresa) + ')' : ''} \\u00b7 ${esc(l.texto)} ${l.quem ? '<span class=\\\"quem\\\">por ' + esc(l.quem) + '</span>' : ''}</div>`).join('') : '<div>Nada por enquanto.</div>';\\n}\\n\\nasync function carregar() {\\n  try {\\n    const r = await fetch(`${BASE}?acao=dados&chave=${encodeURIComponent(CHAVE)}`, { cache: 'no-store' });\\n    if (!r.ok) throw new Error(r.status === 401 ? 'Chave inv\\u00e1lida: confira o link do painel.' : r.status === 403 ? '\\u26d4 Monitoramento suspenso por pend\\u00eancia na mensalidade. Fale com a Cajubyte.' : r.status === 429 ? 'Muitas tentativas erradas. Espere 15 minutos.' : 'Erro ' + r.status);\\n    dados = await r.json(); $('erro').style.display = 'none';\\n    $('titulo').textContent = dados.admin ? '\\u00b7 todos os clientes' : '\\u00b7 ' + (dados.empresa || '');\\n    if (dados.admin) {\\n      const emps = [...new Set((dados.pcs || []).map(p => p.empresa))].sort(), atual = $('filtroEmp').value;\\n      $('filtroEmp').innerHTML = '<option value=\\\"\\\">todas as empresas</option>' + emps.map(e => `<option ${e === atual ? 'selected' : ''}>${esc(e)}</option>`).join('');\\n      $('filtroEmp').style.display = '';\\n    }\\n    render();\\n  } catch (e) { $('erro').textContent = '\\u26a0\\ufe0f ' + e.message; $('erro').style.display = 'block'; }\\n}\\ndocument.addEventListener('click', async (ev) => {\\n  const esq = ev.target.closest('[data-esquecer]');\\n  if (esq) {\\n    ev.stopPropagation(); esq.disabled = true;\\n    await fetch(ACAO, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chave: CHAVE, acao: 'esquecer', pc_id: esq.dataset.esquecer }) }).catch(() => {});\\n    return carregar();\\n  }\\n  if (ev.target.closest('a,button')) return;\\n  const st = ev.target.closest('.stat'); if (st) { filtro = filtro === st.dataset.f ? '' : st.dataset.f; return render(); }\\n  const c = ev.target.closest('.pc'); if (c) { abertos.has(c.dataset.id) ? abertos.delete(c.dataset.id) : abertos.add(c.dataset.id); render(); }\\n});\\n$('filtroEmp').onchange = render; $('busca').oninput = render;\\ncarregar(); setInterval(carregar, 60000);\\n</script>\\n</body>\\n</html>\\n\", 200, 'text/html; charset=utf-8');\n  // admin: filtro \"like %\" pega todas as empresas; empresa: só o id dela\n  return [{ json: { etapa: 'dados', admin, emp_id: admin ? '%' : emp.id, empresa: emp ? emp.nome : null } }];\n}\n// relatório do vigia (POST) ou \"esquecer PC\" (painel do admin)\nif (q.acao === 'esquecer') {\n  if (!admin) return responde({ erro: 'só a Cajubyte pode esquecer um PC' }, 403);\n  if (!q.pc_id) return responde({ erro: 'faltou o PC' }, 400);\n  return [{ json: { etapa: 'esquecer', pc_id: String(q.pc_id) } }];\n}\nif (!emp) return responde({ erro: 'use a chave da empresa no vigia' }, 400);\nif (!q.pc_id || !q.pc) return responde({ erro: 'relatório incompleto' }, 400);\nreturn [{ json: { etapa: 'relatorio', pc_id: emp.id + ':' + String(q.pc_id).replace(/[^\\w-]/g, '').slice(0, 64), emp_id: emp.id, empresa: emp.nome,\n  rel: { pc: q.pc, usuario: q.usuario, itens: q.itens, programas: q.programas, eventos: q.eventos, hw: q.hw } } }];"
+      },
+      "id": "a7fba553-fde4-4a5f-8fa7-da731db1d7b3",
+      "name": "Conferir pedido",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.etapa }}",
+              "rightValue": "responder",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1f854c6c-6e0e-4776-bbe8-64ea2e2d4879",
+      "name": "Responder já?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        660,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.corpo }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "={{ $json.ctype }}"
+              },
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "id": "0c42bd12-2936-4d95-a2df-db7c2aeb3821",
+      "name": "Responder",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.etapa }}",
+              "rightValue": "relatorio",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a0006a6d-fcbc-4263-8bf0-5778ce78ac0d",
+      "name": "É relatório?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        880,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "monitor_pcs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "pc_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.pc_id }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "b3587e6b-2965-4ba0-b3e0-e3c299cf0af5",
+      "name": "Ler PC anterior",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        120
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('⚙️ CONFIG').first().json;\nconst G = $getWorkflowStaticData('global'); G.falhas = G.falhas || {}; G.pendentes = G.pendentes || [];\nconst agora = Date.now();\nconst _norm = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');\nconst estaSuspenso = async (nome) => {\n  if (!cfg.situacao_url || !cfg.situacao_segredo || cfg.situacao_segredo === 'TROQUE-ESTE-SEGREDO') return false;\n  if (!G.sit || agora - G.sit.em > 60e3) {\n    try { const r = await this.helpers.httpRequest({ method: 'POST', url: cfg.situacao_url, json: true, timeout: 4000,\n            body: { segredo: cfg.situacao_segredo, acao: 'consultar' } }); G.sit = { em: agora, lista: r.suspensos || [] }; }\n    catch (err) { if (!G.sit) return false; }\n  }\n  return (G.sit.lista || []).includes(_norm(nome));\n};\n// avisos: fora do horário só os graves saem na hora; o resto espera o horário\nconst _hora = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;\nconst noHorario = _hora >= (cfg.avisos_de ?? 7) && _hora < (cfg.avisos_ate ?? 21);\nconst entrega = (lista) => {\n  const ja = [];\n  for (const a of lista) (a.grave || noHorario ? ja : G.pendentes).push(a.texto);\n  if (noHorario && G.pendentes.length) { ja.unshift(...G.pendentes); G.pendentes = []; }\n  G.pendentes = G.pendentes.slice(-100);\n  return ja;\n};\nconst logs = [];\nconst registra = (p, texto, quem, grave, em) => logs.push({ em: em || agora, emp_id: p.emp_id, pc_id: p.pc_id, pc: p.pc, empresa: p.empresa,\n  texto: String(texto).slice(0, 300), quem: String(quem || '').slice(0, 80), grave: !!grave });\nconst ler = (row) => { try { return JSON.parse(row.dados || '{}'); } catch (e) { return {}; } };\n// Compara o relatório com a vez anterior e monta avisos e mudanças. Não precisa mexer aqui.\nconst c = $('Conferir pedido').first().json, b = c.rel || {};\nconst ant = $input.first().json.dados ? ler($input.first().json) : null;\nconst STS = ['ok', 'atencao', 'problema', 'info'];\nconst itens = (Array.isArray(b.itens) ? b.itens : []).slice(0, 80).map(i => ({ area: String(i.area || '').slice(0, 40),\n  item: String(i.item || '').slice(0, 80), valor: String(i.valor ?? '').slice(0, 200), status: STS.includes(i.status) ? i.status : 'info' }));\nconst programas = [...new Set((Array.isArray(b.programas) ? b.programas : []).map(x => String(x).slice(0, 120)))].slice(0, 500);\nconst eventos = (Array.isArray(b.eventos) ? b.eventos : []).slice(0, 60);\nconst p = { pc_id: c.pc_id, emp_id: c.emp_id, empresa: c.empresa, pc: String(b.pc).slice(0, 60), usuario: String(b.usuario || '').slice(0, 80),\n  ultimo: agora, itens, programas, avisado_off: false,\n  resumo: { problema: itens.filter(i => i.status === 'problema').length, atencao: itens.filter(i => i.status === 'atencao').length } };\nconst limpaQuem = (q) => /(^|\\\\)(SYSTEM|SISTEMA)$/i.test(String(q || '')) || String(q || '') === 'S-1-5-18' ? 'Windows (sistema)' : String(q || '').replace(/^[^\\\\]+\\\\/, '');\nconst susp = (nome) => (cfg.programas_suspeitos || []).some(s => nome.toLowerCase().includes(s));\nconst linhas = []; let grave = false;\nif (!ant) {\n  registra(p, 'Entrou no monitoramento', '', false);\n  linhas.push('🆕 Entrou no monitoramento');\n  for (const i of itens) if (i.status === 'problema') linhas.push(`⛔ ${i.item}: ${i.valor}`);\n  for (const x of programas.filter(susp)) linhas.push(`🚩 Tem programa de acesso remoto: ${x}`);\n} else {\n  if (ant.avisado_off) { linhas.push('🔌 Voltou a dar sinal'); registra(p, 'Voltou a dar sinal', '', false); }\n  const antes = Object.fromEntries((ant.itens || []).map(i => [i.area + '|' + i.item, i.status]));\n  for (const i of itens) {\n    const s0 = antes[i.area + '|' + i.item];\n    if (i.status === 'problema' && s0 !== 'problema') { linhas.push(`⛔ ${i.item}: ${i.valor}`); registra(p, `${i.item}: ${i.valor}`, '', true); }\n    else if (i.status === 'atencao' && s0 !== 'atencao' && s0 !== 'problema') { if (cfg.avisar_atencao) linhas.push(`⚠️ ${i.item}: ${i.valor}`); registra(p, `${i.item}: ${i.valor}`, '', false); }\n    else if (s0 === 'problema' && i.status === 'ok') { linhas.push(`✅ Resolvido: ${i.item}`); registra(p, `Resolvido: ${i.item}`, '', false); }\n  }\n  const antP = new Set(ant.programas || []), agoraP = new Set(programas);\n  const quemInstalou = (nome) => { const e = eventos.find(e => e.tipo === 'programa' && String(e.texto || '').toLowerCase().includes(nome.toLowerCase().slice(0, 20))); return e ? limpaQuem(e.quem) : ''; };\n  for (const x of programas.filter(x => !antP.has(x)).slice(0, 20)) {\n    const qm = quemInstalou(x), s = susp(x);\n    registra(p, `Programa instalado: ${x}`, qm, s);\n    linhas.push(`${s ? '🚩 *ACESSO REMOTO* instalado' : '📦 Programa instalado'}: ${x}${qm ? ' (por ' + qm + ')' : ''}`); if (s) grave = true;\n  }\n  for (const x of (ant.programas || []).filter(x => !agoraP.has(x)).slice(0, 20)) registra(p, `Programa removido: ${x}`, '', false);\n}\nfor (const e of eventos) {\n  if (e.tipo === 'programa') continue;   // já tratado na comparação de programas\n  const qm = limpaQuem(e.quem), em = Date.parse(e.quando) || agora;\n  registra(p, e.texto, qm, e.grave, em);\n  if (e.grave || (e.tipo === 'servico' && cfg.avisar_servicos)) { linhas.push(`${e.grave ? '🚨' : '🔧'} ${e.texto}${qm ? ' (por ' + qm + ')' : ''}`); if (e.grave) grave = true; }\n}\nlet avisos = [];\nif (linhas.length && !(await estaSuspenso(c.empresa)))\n  avisos = entrega([{ grave, texto: `🖥️ *${c.empresa}* – ${p.pc}${p.usuario ? ' (👤 ' + p.usuario + ')' : ''}\\n` + linhas.slice(0, 25).join('\\n') }]);\n// dados do equipamento para o GLPI\nconst h = b.hw && typeof b.hw === 'object' ? b.hw : {}, t = (x, n = 120) => String(x ?? '').replace(/[\\u0000-\\u001f]/g, ' ').trim().slice(0, n);\np.hw = { fabricante: t(h.fabricante, 80), modelo: t(h.modelo, 80), serie: t(h.serie, 60), so: t(h.so, 80), so_versao: t(h.so_versao, 40),\n  cpu: t(h.cpu), ram_gb: Number(h.ram_gb) || 0, ip: t(h.ip, 45) };\np.glpi_em = ant ? ant.glpi_em || 0 : 0;\nlet glpi = null;\nif (cfg.glpi_url && (h.so || h.modelo) && (!p.glpi_em || agora - p.glpi_em > 864e5 || JSON.stringify(p.hw) !== JSON.stringify(ant && ant.hw))) {\n  const emp = (cfg.empresas || []).find(e => e.id === c.emp_id) || {};\n  glpi = { ...p.hw, pc: p.pc, usuario: p.usuario.replace(/^[^\\\\]+\\\\/, ''), entidade: emp.glpi_entidade || c.empresa };\n  p.glpi_em = agora;\n}\nconst { pc_id, emp_id, ...dados } = p;\nreturn [{ json: { salvar: [{ pc_id, emp_id, dados: JSON.stringify(dados) }], logs, avisos, glpi,\n  status: 200, ctype: 'application/json; charset=utf-8', corpo: JSON.stringify({ ok: true }) } }];"
+      },
+      "id": "c45f547f-7282-4917-bee6-3b169a0295cc",
+      "name": "Comparar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.corpo }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "={{ $json.ctype }}"
+              },
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "id": "0a3cc667-b598-4e9b-9d8b-6dccbe51adf0",
+      "name": "Responder ao vigia",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return ($('Comparar').first().json.salvar || []).map(x => ({ json: x }));"
+      },
+      "id": "86d00f63-5698-40f3-9f54-754d88a99111",
+      "name": "PC a salvar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "monitor_pcs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "pc_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.pc_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "eea8fb90-c480-4b80-83ac-8a9820526f42",
+      "name": "Salvar PC",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return ($('Comparar').first().json.logs || []).map(x => ({ json: x }));"
+      },
+      "id": "e40648d0-9fe6-44a6-b3d2-039ffc5004cf",
+      "name": "Mudanças a gravar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "monitor_mudancas"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {
+          "optimizeBulk": true
+        }
+      },
+      "id": "5555290d-f019-4fb3-8446-a2b10759f738",
+      "name": "Gravar mudanças",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return ($('Comparar').first().json.avisos || []).map(x => ({ json: { texto: x } }));"
+      },
+      "id": "f28a804d-021a-487d-8b1c-695fa10d1c25",
+      "name": "Avisos do relatório",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Coloca/atualiza o PC em Parque > Computadores do GLPI, na entidade da empresa. Não precisa mexer aqui.\nconst cfg = $('⚙️ CONFIG').first().json, s = $('Comparar').first().json.glpi;\nif (!s || !cfg.glpi_url) return [];\n\nconst _req = (cfg, method, path, body, extra = {}) => this.helpers.httpRequest({\n  method, url: cfg.glpi_url + path, json: true, body,\n  headers: { 'App-Token': cfg.glpi_app_token, 'Content-Type': 'application/json', ...extra } });\nconst _sess = await _req(cfg, 'GET', '/initSession', undefined, { Authorization: 'user_token ' + cfg.glpi_user_token });\nconst api = (m, p, b) => _req(cfg, m, p, b, { 'Session-Token': _sess.session_token });\nconst lista = async (p) => { try { const r = await api('GET', p); return Array.isArray(r) ? r : []; } catch (e) { return []; } };\nconst fechar = () => api('GET', '/killSession').catch(() => {});\nawait api('POST', '/changeActiveEntities', { entities_id: 0, is_recursive: true });\nconst html2txt = (h) => String(h || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#0?39;/g, \"'\")\n  .replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/p>/gi, '\\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')\n  .replace(/\\n{3,}/g, '\\n\\n').trim();\nconst txt2html = (t) => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\\n/g, '<br>');\nconst quando = (d) => d ? `${d.slice(8, 10)}/${d.slice(5, 7)} às ${d.slice(11, 16)}` : '';\n\nconst _norm = (t) => String(t || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');\nconst busca = (tipo, campo, valor) => lista(`/${tipo}?range=0-200&searchText[${campo}]=${encodeURIComponent(valor)}`);\nconst umId = async (tipo, nome) => {            // acha (ou cria) fabricante, modelo, sistema…\n  if (!nome) return 0;\n  const x = (await busca(tipo, 'name', nome)).find(i => _norm(i.name) === _norm(nome));\n  return x ? x.id : ((await api('POST', `/${tipo}`, { input: { name: nome } })).id || 0);\n};\ntry {\n  const ent = ((await busca('Entity', 'name', s.entidade)).find(i => _norm(i.name) === _norm(s.entidade)) || { id: 0 }).id;\n  const RUIM = ['', '0', 'default string', 'to be filled by o.e.m.', 'system serial number', 'none', 'n/a'];\n  const serieOk = s.serie.length >= 4 && !RUIM.includes(s.serie.toLowerCase());\n  // só procura DENTRO da entidade da empresa (um PC de um cliente nunca mexe no de outro)\n  const achou = (await busca('Computer', serieOk ? 'serial' : 'name', serieOk ? s.serie : s.pc))\n    .find(x => x.entities_id === ent && !x.is_deleted && (serieOk ? x.serial === s.serie : _norm(x.name) === _norm(s.pc)));\n  const input = { name: s.pc, entities_id: ent, contact: s.usuario, serial: serieOk ? s.serie : '',\n    manufacturers_id: await umId('Manufacturer', s.fabricante), computermodels_id: await umId('ComputerModel', s.modelo),\n    comment: `🖥️ Monitorado pela Cajubyte (vigia do PC)${ent ? '' : '\\n⚠️ Empresa \"' + s.entidade + '\" não encontrada no GLPI: mova para a entidade certa'}\\n` +\n      `Processador: ${s.cpu}\\nMemória: ${s.ram_gb} GB\\nIP: ${s.ip}\\nÚltimo usuário: ${s.usuario}\\n` +\n      `Atualizado: ${new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}` };\n  let id = achou && achou.id;\n  if (id) await api('PUT', `/Computer/${id}`, { input });\n  else id = (await api('POST', '/Computer', { input })).id;\n  if (id && s.so) {   // aba \"Sistema operacional\"\n    const so = { itemtype: 'Computer', items_id: id, operatingsystems_id: await umId('OperatingSystem', s.so),\n      operatingsystemversions_id: await umId('OperatingSystemVersion', s.so_versao), entities_id: ent };\n    const ja = await lista(`/Computer/${id}/Item_OperatingSystem`);\n    if (ja.length) await api('PUT', `/Item_OperatingSystem/${ja[0].id}`, { input: so }); else await api('POST', '/Item_OperatingSystem', { input: so });\n  }\n  await fechar();\n  return [{ json: { glpi_id: id, novo: !achou, entidade: ent } }];\n} catch (e) { await fechar(); return [{ json: { erro_glpi: String(e.message || e).slice(0, 300) } }]; }"
+      },
+      "id": "1bc554b1-c46a-4018-98f8-72dcc2a7d0e3",
+      "name": "Colocar no GLPI",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        -80
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.etapa }}",
+              "rightValue": "dados",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4775e4c2-11eb-472a-8230-a67c8d3f631b",
+      "name": "É painel?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "monitor_pcs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "emp_id",
+              "condition": "like",
+              "keyValue": "={{ $json.emp_id }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "58b192ba-9611-40b9-9c5e-56e2a04fd78b",
+      "name": "Ler PCs (painel)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        400
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "monitor_mudancas"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "emp_id",
+              "condition": "like",
+              "keyValue": "={{ $('Conferir pedido').first().json.emp_id }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 300,
+        "orderBy": true,
+        "orderByColumn": "em",
+        "orderByDirection": "DESC"
+      },
+      "id": "b8e65dc2-ffe0-4976-a8b4-38c08a671487",
+      "name": "Ler mudanças (painel)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        400
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('⚙️ CONFIG').first().json;\nconst G = $getWorkflowStaticData('global'); G.falhas = G.falhas || {}; G.pendentes = G.pendentes || [];\nconst agora = Date.now();\nconst _norm = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');\nconst estaSuspenso = async (nome) => {\n  if (!cfg.situacao_url || !cfg.situacao_segredo || cfg.situacao_segredo === 'TROQUE-ESTE-SEGREDO') return false;\n  if (!G.sit || agora - G.sit.em > 60e3) {\n    try { const r = await this.helpers.httpRequest({ method: 'POST', url: cfg.situacao_url, json: true, timeout: 4000,\n            body: { segredo: cfg.situacao_segredo, acao: 'consultar' } }); G.sit = { em: agora, lista: r.suspensos || [] }; }\n    catch (err) { if (!G.sit) return false; }\n  }\n  return (G.sit.lista || []).includes(_norm(nome));\n};\n// avisos: fora do horário só os graves saem na hora; o resto espera o horário\nconst _hora = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;\nconst noHorario = _hora >= (cfg.avisos_de ?? 7) && _hora < (cfg.avisos_ate ?? 21);\nconst entrega = (lista) => {\n  const ja = [];\n  for (const a of lista) (a.grave || noHorario ? ja : G.pendentes).push(a.texto);\n  if (noHorario && G.pendentes.length) { ja.unshift(...G.pendentes); G.pendentes = []; }\n  G.pendentes = G.pendentes.slice(-100);\n  return ja;\n};\nconst logs = [];\nconst registra = (p, texto, quem, grave, em) => logs.push({ em: em || agora, emp_id: p.emp_id, pc_id: p.pc_id, pc: p.pc, empresa: p.empresa,\n  texto: String(texto).slice(0, 300), quem: String(quem || '').slice(0, 80), grave: !!grave });\nconst ler = (row) => { try { return JSON.parse(row.dados || '{}'); } catch (e) { return {}; } };\n// Junta os PCs e as mudanças para o painel. Não precisa mexer aqui.\nconst c = $('Conferir pedido').first().json;\nconst minha = (i) => c.admin || i.json.emp_id === c.emp_id;   // garante: empresa só vê o que é dela\nconst pcs = $('Ler PCs (painel)').all().filter(i => i.json.pc_id && minha(i)).map(i => {\n  const d = ler(i.json);\n  return { id: i.json.pc_id, empresa: d.empresa, pc: d.pc, usuario: d.usuario, ultimo: d.ultimo, itens: d.itens || [], resumo: d.resumo || {},\n    programas_qtd: (d.programas || []).length, sem_contato: agora - d.ultimo > (cfg.sem_contato_horas || 72) * 3600e3,\n    remoto: (cfg.acesso_remoto || {})[`${i.json.emp_id}/${d.pc}`] || null };\n});\nconst log = $input.all().filter(i => i.json.texto && minha(i)).map(i => ({ em: Number(i.json.em), empresa: i.json.empresa, pc_id: i.json.pc_id, pc: i.json.pc,\n  texto: i.json.texto, quem: i.json.quem, grave: !!i.json.grave }));\nreturn [{ json: { status: 200, ctype: 'application/json; charset=utf-8',\n  corpo: JSON.stringify({ ok: true, admin: !!c.admin, empresa: c.empresa, pcs, log }) } }];"
+      },
+      "id": "dec0a522-bb26-4bb1-be6e-e1b3c719ac2e",
+      "name": "Montar painel",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.corpo }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "={{ $json.ctype }}"
+              },
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "id": "c0407f6c-df73-4700-a442-d65f51181c9f",
+      "name": "Responder ao painel",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.etapa }}",
+              "rightValue": "esquecer",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6e5ed40f-bb39-452c-b05f-947751c46495",
+      "name": "É esquecer?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        580
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "monitor_pcs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "pc_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.pc_id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1ddaa8ed-020b-41ac-a335-376a9606fcd5",
+      "name": "Esquecer PC",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        560
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { status: 200, ctype: 'application/json; charset=utf-8', corpo: JSON.stringify({ ok: true }) } }];"
+      },
+      "id": "d11bae97-6dc3-4a0b-879d-ebf2247a9308",
+      "name": "Pronto",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        560
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.corpo }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "={{ $json.ctype }}"
+              },
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "id": "602eaf8e-45f3-4d8a-9c35-7835c9b73d87",
+      "name": "Responder esquecer",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "monitor_pcs"
+        },
+        "returnAll": true
+      },
+      "id": "747fc403-ba89-4692-a095-58808e7b53b1",
+      "name": "Ler todos os PCs",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        740
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('⚙️ CONFIG').first().json;\nconst G = $getWorkflowStaticData('global'); G.falhas = G.falhas || {}; G.pendentes = G.pendentes || [];\nconst agora = Date.now();\nconst _norm = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');\nconst estaSuspenso = async (nome) => {\n  if (!cfg.situacao_url || !cfg.situacao_segredo || cfg.situacao_segredo === 'TROQUE-ESTE-SEGREDO') return false;\n  if (!G.sit || agora - G.sit.em > 60e3) {\n    try { const r = await this.helpers.httpRequest({ method: 'POST', url: cfg.situacao_url, json: true, timeout: 4000,\n            body: { segredo: cfg.situacao_segredo, acao: 'consultar' } }); G.sit = { em: agora, lista: r.suspensos || [] }; }\n    catch (err) { if (!G.sit) return false; }\n  }\n  return (G.sit.lista || []).includes(_norm(nome));\n};\n// avisos: fora do horário só os graves saem na hora; o resto espera o horário\nconst _hora = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;\nconst noHorario = _hora >= (cfg.avisos_de ?? 7) && _hora < (cfg.avisos_ate ?? 21);\nconst entrega = (lista) => {\n  const ja = [];\n  for (const a of lista) (a.grave || noHorario ? ja : G.pendentes).push(a.texto);\n  if (noHorario && G.pendentes.length) { ja.unshift(...G.pendentes); G.pendentes = []; }\n  G.pendentes = G.pendentes.slice(-100);\n  return ja;\n};\nconst logs = [];\nconst registra = (p, texto, quem, grave, em) => logs.push({ em: em || agora, emp_id: p.emp_id, pc_id: p.pc_id, pc: p.pc, empresa: p.empresa,\n  texto: String(texto).slice(0, 300), quem: String(quem || '').slice(0, 80), grave: !!grave });\nconst ler = (row) => { try { return JSON.parse(row.dados || '{}'); } catch (e) { return {}; } };\n// A cada hora: PCs que pararam de dar sinal + avisos que esperavam o horário. Não precisa mexer aqui.\nconst salvar = [], lista = [];\nfor (const it of $input.all()) {\n  if (!it.json.pc_id) continue;\n  const d = ler(it.json), horas = (agora - (d.ultimo || agora)) / 3600e3;\n  if (horas >= (cfg.sem_contato_horas || 72) && !d.avisado_off) {\n    d.avisado_off = true;\n    const p = { pc_id: it.json.pc_id, emp_id: it.json.emp_id, pc: d.pc, empresa: d.empresa };\n    registra(p, `Sem contato há ${Math.round(horas)} h`, '', false);\n    if (!(await estaSuspenso(d.empresa))) lista.push({ texto: `💤 *${d.empresa}* – ${d.pc} está sem contato há ${Math.round(horas)} h (desligado, sem internet ou o vigia parou).` });\n    salvar.push({ pc_id: it.json.pc_id, emp_id: it.json.emp_id, dados: JSON.stringify(d) });\n  }\n}\nreturn [{ json: { salvar, logs, avisos: entrega(lista), apagar_antes_de: agora - (cfg.guardar_mudancas_dias || 90) * 864e5 } }];"
+      },
+      "id": "d79e943f-b57b-4650-ada7-a403cfe70bfc",
+      "name": "Sem contato?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        740
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return ($('Sem contato?').first().json.salvar || []).map(x => ({ json: x }));"
+      },
+      "id": "5fb67a4f-e6f7-4474-8ca5-c8e5784f4f58",
+      "name": "PCs a marcar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        680
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "monitor_pcs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "pc_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.pc_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "a465575b-bd56-4480-b33e-623d59158526",
+      "name": "Marcar sem contato",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2200,
+        680
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return ($('Sem contato?').first().json.logs || []).map(x => ({ json: x }));"
+      },
+      "id": "faeaea82-2231-4f56-935c-6cf6b8a0787d",
+      "name": "Mudanças do relógio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "monitor_mudancas"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {
+          "optimizeBulk": true
+        }
+      },
+      "id": "4d0c283b-d5f4-447d-854b-a1c4fb288678",
+      "name": "Gravar do relógio",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2200,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return ($('Sem contato?').first().json.avisos || []).map(x => ({ json: { texto: x } }));"
+      },
+      "id": "082de73f-1235-4313-a51b-77f2dd85c84f",
+      "name": "Avisos do relógio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        920
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "monitor_mudancas"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "em",
+              "condition": "lt",
+              "keyValue": "={{ $('Sem contato?').first().json.apagar_antes_de }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "baa4a0e2-b7a1-4b0c-8fd9-333fa71a17b7",
+      "name": "Apagar mudanças antigas",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2200,
+        920
+      ],
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('⚙️ CONFIG').first().json.waha_url }}/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: $('⚙️ CONFIG').first().json.waha_sessao, chatId: $('⚙️ CONFIG').first().json.whatsapp_odilon, text: $json.texto }) }}",
+        "options": {}
+      },
+      "id": "db91eb26-4f61-4a6f-a555-55b5794c6ec5",
+      "name": "Avisar o Odilon",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        400
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Relatório do PC (POST)": {
+      "main": [
+        [
+          {
+            "node": "⚙️ CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Painel (GET)": {
+      "main": [
+        [
+          {
+            "node": "⚙️ CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "A cada hora": {
+      "main": [
+        [
+          {
+            "node": "⚙️ CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⚙️ CONFIG": {
+      "main": [
+        [
+          {
+            "node": "Conferir pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conferir pedido": {
+      "main": [
+        [
+          {
+            "node": "Responder já?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder já?": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "É relatório?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "É relatório?": {
+      "main": [
+        [
+          {
+            "node": "Ler PC anterior",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "É painel?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler PC anterior": {
+      "main": [
+        [
+          {
+            "node": "Comparar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Comparar": {
+      "main": [
+        [
+          {
+            "node": "Responder ao vigia",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "PC a salvar",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Mudanças a gravar",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Avisos do relatório",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder ao vigia": {
+      "main": [
+        [
+          {
+            "node": "Colocar no GLPI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PC a salvar": {
+      "main": [
+        [
+          {
+            "node": "Salvar PC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mudanças a gravar": {
+      "main": [
+        [
+          {
+            "node": "Gravar mudanças",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Avisos do relatório": {
+      "main": [
+        [
+          {
+            "node": "Avisar o Odilon",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "É painel?": {
+      "main": [
+        [
+          {
+            "node": "Ler PCs (painel)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "É esquecer?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler PCs (painel)": {
+      "main": [
+        [
+          {
+            "node": "Ler mudanças (painel)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler mudanças (painel)": {
+      "main": [
+        [
+          {
+            "node": "Montar painel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar painel": {
+      "main": [
+        [
+          {
+            "node": "Responder ao painel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "É esquecer?": {
+      "main": [
+        [
+          {
+            "node": "Esquecer PC",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ler todos os PCs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Esquecer PC": {
+      "main": [
+        [
+          {
+            "node": "Pronto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pronto": {
+      "main": [
+        [
+          {
+            "node": "Responder esquecer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler todos os PCs": {
+      "main": [
+        [
+          {
+            "node": "Sem contato?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sem contato?": {
+      "main": [
+        [
+          {
+            "node": "PCs a marcar",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Mudanças do relógio",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Avisos do relógio",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Apagar mudanças antigas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PCs a marcar": {
+      "main": [
+        [
+          {
+            "node": "Marcar sem contato",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mudanças do relógio": {
+      "main": [
+        [
+          {
+            "node": "Gravar do relógio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Avisos do relógio": {
+      "main": [
+        [
+          {
+            "node": "Avisar o Odilon",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {}
+}

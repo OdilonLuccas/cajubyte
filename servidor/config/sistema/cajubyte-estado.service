@@ -1,0 +1,6 @@
+[Unit]
+Description=Envia o estado do servidor ao robô de consulta (n8n)
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/cajubyte-estado

@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Fila de atendimento – Cajubyte",
+  "short_name": "Fila",
+  "version": "1.0.0",
+  "description": "Mostra quem pediu para falar com um atendente no WhatsApp, o tempo de espera e a média da fila.",
+  "icons": { "48": "icones/48.png", "96": "icones/96.png", "128": "icones/128.png" },
+  "action": { "default_title": "Fila de atendimento", "default_popup": "popup.html", "default_icon": { "48": "icones/48.png", "96": "icones/96.png" } },
+  "background": { "service_worker": "background.js", "scripts": ["background.js"] },
+  "options_ui": { "page": "opcoes.html", "open_in_tab": false },
+  "permissions": ["storage", "alarms", "notifications"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "browser_specific_settings": { "gecko": { "id": "fila@cajubyte.com.br", "strict_min_version": "121.0" } }
+}

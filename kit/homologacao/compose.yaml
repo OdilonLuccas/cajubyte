@@ -1,0 +1,66 @@
+# HOMOLOGAÇÃO da Cajubyte: cópia separada de tudo para testar mudanças SEM risco.
+# - WhatsApp de mentira (nada sai de verdade), GLPI e n8n próprios, dados próprios.
+# - Os nomes internos são iguais aos da produção (n8n, waha, glpi), então os robôs rodam SEM mudar nada.
+# Não use direto: use ./homolog.sh (ele cria as senhas e prepara tudo).
+name: cajubyte-homolog
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:${N8N_VERSAO:-latest}
+    restart: unless-stopped
+    ports: ["127.0.0.1:5690:5678"]
+    environment:
+      - TZ=America/Sao_Paulo
+      - GENERIC_TIMEZONE=America/Sao_Paulo
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY}
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_SECURE_COOKIE=false
+      - WEBHOOK_URL=http://127.0.0.1:5690/
+    volumes: [n8n_data:/home/node/.n8n]
+  waha:   # WhatsApp DE MENTIRA (finge ser o WAHA): tela em http://127.0.0.1:3010
+    image: python:3.13-alpine
+    restart: unless-stopped
+    ports: ["127.0.0.1:3010:3000"]
+    environment:
+      - N8N_URL=http://n8n:5678
+      - SEGREDO_WEBHOOK=${SEGREDO_WEBHOOK}
+      - NUMERO_EMPRESA=5579000000000
+      - WHATSAPP_ODILON=5579000000001@c.us
+    command: ["python3", "-u", "/app/waha_falso.py"]
+    volumes: ["./waha-falso:/app:ro"]
+  correio:   # CORREIO DE MENTIRA (Mailpit): os e-mails dos robôs ficam aqui, nada sai. Tela em http://127.0.0.1:8025
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports: ["127.0.0.1:8025:8025"]
+  glpi-db:
+    image: mariadb:11.4
+    restart: unless-stopped
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+      TZ: America/Sao_Paulo
+      MARIADB_DATABASE: glpi
+      MARIADB_USER: glpi
+      MARIADB_PASSWORD: ${GLPI_DB_PASSWORD}
+    volumes: [glpi_db:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      retries: 12
+  glpi:
+    image: glpi/glpi:${GLPI_VERSAO:-latest}
+    restart: unless-stopped
+    depends_on:
+      glpi-db: {condition: service_healthy}
+    ports: ["127.0.0.1:8091:80"]
+    environment:
+      TZ: America/Sao_Paulo
+      GLPI_DB_HOST: glpi-db
+      GLPI_DB_PORT: 3306
+      GLPI_DB_NAME: glpi
+      GLPI_DB_USER: glpi
+      GLPI_DB_PASSWORD: ${GLPI_DB_PASSWORD}
+    volumes:
+      - glpi_dados:/var/glpi
+      - ../servidor/glpi/php-fuso.ini:/usr/local/etc/php/conf.d/zz-fuso.ini:ro
+      - ../servidor/glpi/temas:/var/glpi/files/_themes:ro
+      - ../servidor/glpi/local_define.php:/var/www/glpi/config/local_define.php:ro
+volumes: {n8n_data: {}, glpi_db: {}, glpi_dados: {}}

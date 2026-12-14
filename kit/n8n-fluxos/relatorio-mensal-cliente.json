@@ -1,0 +1,131 @@
+{
+  "id": "CjbRelatorioMensal",
+  "name": "Cajubyte – Relatório mensal do cliente (MODELO)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 📊 Relatório mensal do cliente (por e-mail)\nTodo **dia 1 às 8h**: junta os chamados do mês anterior no **GLPI** (entidade do cliente) e manda um relatório\nbonito para o dono: quantos chamados, resolvidos, tempo médio e a lista. Sai pelo **Carteiro** com a marca da Cajubyte.\n\nUma cópia por cliente dos pacotes **TI Tranquila** e **Completo**.",
+        "width": 560,
+        "height": 280,
+        "color": 5
+      },
+      "id": "bb1961c1-b07a-4aae-b838-014abca48ce5",
+      "name": "Nota 51fd",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 1 * *"
+            }
+          ]
+        }
+      },
+      "id": "da4c4cbe-d232-495a-b1bb-ddf3c4cdf62e",
+      "name": "Dia 1 às 8h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ====== PREENCHA AQUI (uma cópia por cliente do pacote TI Tranquila / Completo) ======\nreturn [{ json: {\n  empresa_id: 'cajubyte', chave: 'TROQUE-ESTA-CHAVE',      // o relatório sai com a marca da CAJUBYTE\n  carteiro_url: 'http://localhost:5678/webhook/cajubyte-carteiro',\n  cliente: 'Café Exemplo',                 // nome que aparece no relatório\n  contato: 'Ana',                          // primeiro nome de quem recebe\n  para: 'dono@cafeexemplo.com.br',         // quem recebe (pode separar 2 e-mails com vírgula)\n  copia: '',                               // ex. o seu e-mail\n  glpi_url: 'http://glpi/apirest.php', glpi_app_token: 'COLE_AQUI_O_APP_TOKEN', glpi_user_token: 'COLE_AQUI_O_USER_TOKEN',\n  glpi_entidade_id: 0,                     // GLPI > Administração > Entidades: o número (ID) da entidade deste cliente\n  mensagem: 'Qualquer dúvida sobre o relatório, é só responder este e-mail.',\n}}];"
+      },
+      "id": "7b08b607-49cd-4eb6-b551-4bc435a0043d",
+      "name": "⚙️ CONFIG",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Junta os chamados do mês passado no GLPI e monta o relatório. Não precisa mexer aqui.\nconst cfg = $('⚙️ CONFIG').first().json; const gat = $('Dia 1 às 8h').first().json || {};\nconst agora = (gat.body && gat.body.agora) ? Date.parse(gat.body.agora) : Date.now();\nif (String(cfg.glpi_app_token).startsWith('COLE_AQUI')) throw new Error('Preencha os tokens do GLPI no ⚙️ CONFIG');\nconst _req = (method, path, body, extra = {}) => this.helpers.httpRequest({ method, url: cfg.glpi_url + path, json: true, body,\n  headers: { 'App-Token': cfg.glpi_app_token, 'Content-Type': 'application/json', ...extra } });\nconst s = await _req('GET', '/initSession', undefined, { Authorization: 'user_token ' + cfg.glpi_user_token });\nconst api = (m, p, b) => _req(m, p, b, { 'Session-Token': s.session_token });\nlet tickets = [];\ntry { await api('POST', '/changeActiveEntities', { entities_id: Number(cfg.glpi_entidade_id) || 0, is_recursive: true });\n  const r = await api('GET', '/Ticket?range=0-999&sort=date&order=DESC&expand_dropdowns=true'); tickets = Array.isArray(r) ? r : [];\n} finally { await api('GET', '/killSession').catch(() => {}); }\nconst d = new Date(new Date(agora).toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));\nconst ano = d.getMonth() === 0 ? d.getFullYear() - 1 : d.getFullYear(); const mes = d.getMonth() === 0 ? 12 : d.getMonth();\nconst pref = `${ano}-${String(mes).padStart(2, '0')}`;\nconst nomeMes = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][mes - 1] + '/' + ano;\nconst doMes = tickets.filter(t => String(t.date || '').startsWith(pref) || String(t.solvedate || '').startsWith(pref));\nconst abertos = doMes.filter(t => String(t.date || '').startsWith(pref));\nconst resolvidos = doMes.filter(t => String(t.solvedate || '').startsWith(pref));\nconst pendentes = tickets.filter(t => Number(t.status) < 5);\nconst horas = resolvidos.map(t => (Date.parse(t.solvedate.replace(' ', 'T') + '-03:00') - Date.parse(t.date.replace(' ', 'T') + '-03:00')) / 3600e3).filter(h => h >= 0);\nconst media = horas.length ? horas.reduce((a, b) => a + b, 0) / horas.length : 0;\nconst mediaTxt = !horas.length ? '—' : media < 1 ? `${Math.round(media * 60)} min` : media < 48 ? `${media.toFixed(1).replace('.', ',')} h` : `${Math.round(media / 24)} dias`;\nconst situ = { 1: 'Novo', 2: 'Em atendimento', 3: 'Planejado', 4: 'Aguardando', 5: 'Resolvido', 6: 'Fechado' };\nconst br = s => s ? `${s.slice(8, 10)}/${s.slice(5, 7)}` : '';\nconst linhas = doMes.sort((a, b) => String(a.date).localeCompare(String(b.date))).map(t => [`#${t.id}`, br(t.date), String(t.name || '').slice(0, 70), situ[t.status] || String(t.status)]);\nconst msg = doMes.length ? cfg.mensagem : `Neste mês não houve nenhum chamado: tudo funcionou sem precisar de ajuda. 🎉\\n\\n${cfg.mensagem}`;\nreturn [{ json: { modelo: 'relatorio_mensal', para: cfg.para, copia: cfg.copia, dados: { nome: cfg.contato, empresa_cliente: cfg.cliente, mes: nomeMes, mensagem: msg,\n  resumo: [['chamados abertos', abertos.length], ['resolvidos', resolvidos.length], ['tempo médio p/ resolver', mediaTxt], ['em andamento', pendentes.length]],\n  tabela: linhas.length ? { colunas: ['Chamado', 'Data', 'Assunto', 'Situação'], linhas } : null } } }];"
+      },
+      "id": "88671de2-a4b3-43d9-bfd8-1e1fb7e00a35",
+      "name": "Montar relatório (GLPI)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('⚙️ CONFIG').first().json.carteiro_url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ empresa: $('⚙️ CONFIG').first().json.empresa_id, chave: $('⚙️ CONFIG').first().json.chave, modelo: $json.modelo, para: $json.para, copia: $json.copia || '', dados: $json.dados }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "8ce818ad-7428-40fc-944e-79b5cbdc6da1",
+      "name": "Mandar pelo Carteiro",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    }
+  ],
+  "connections": {
+    "Dia 1 às 8h": {
+      "main": [
+        [
+          {
+            "node": "⚙️ CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⚙️ CONFIG": {
+      "main": [
+        [
+          {
+            "node": "Montar relatório (GLPI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar relatório (GLPI)": {
+      "main": [
+        [
+          {
+            "node": "Mandar pelo Carteiro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {}
+}

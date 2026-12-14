@@ -1,0 +1,515 @@
+{
+  "id": "R9qKeXEgOFWd114y",
+  "name": "Cajubyte – Atendente WhatsApp (MODELO)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 💬 Atendente no WhatsApp\n1. Preencha o nó **⚙️ CONFIG**.\n2. Crie a credencial **WAHA API** (Header Auth → Name `X-Api-Key`, Value = chave do WAHA) e escolha nos nós de envio.\n3. No WAHA, configure o webhook da sessão para a **URL de produção** do nó 'Mensagem recebida' com o evento `message.any`.\n4. Ative o fluxo e teste mandando 'oi' de outro número.\n\nQuando alguém da equipe responde pelo celular, o robô fica quieto naquele chat por 2 h.\n**Modo teste:** coloque números em `somente_numeros` para o robô responder só eles.",
+        "width": 460,
+        "height": 300,
+        "color": 5
+      },
+      "id": "9c6edb4a-b616-4405-8df1-68d144b7270b",
+      "name": "Nota e4bd",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -340
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cajubyte-atendente",
+        "options": {}
+      },
+      "id": "19abc88a-ac1f-4987-8f7a-7fc0f6dbeaa6",
+      "name": "Mensagem recebida (WAHA)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "d5dd97f6-b437-4aec-a7e3-03469cb83d51"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ====== PREENCHA AQUI PARA CADA CLIENTE ======\nreturn [{ json: {\n  empresa: 'Café Exemplo',\n  waha_url: 'http://waha:3000',          // endereço do WAHA\n  waha_sessao: 'default',                // nome da sessão no WAHA\n  whatsapp_dono: '5579999999999@c.us',   // recebe avisos de \"falar com atendente\"\n  horario: { dias: [1,2,3,4,5,6], abre: 8, fecha: 18 }, // 0=domingo\n  pausa_humano_horas: 2,                 // depois que alguém da equipe responde, o robô fica quieto\n  // ---- SEGURANÇA (obrigatório em produção) ----\n  segredo_webhook: '',      // senha do endereço: coloque a mesma no fim da URL do webhook no WAHA (...?segredo=ESTA-SENHA). Vazio = sem trava (só teste)\n  numero_da_empresa: '',    // número do WhatsApp DESTA empresa (ex. '5579999999999'). Mensagem que chegar por outro número é ignorada\n  fila_url: 'http://localhost:5678/webhook/fila-atendimento-acao', // robô 'Fila do atendente' (vazio = sem fila)\n  fila_chave: 'TROQUE-ESTA-CHAVE',       // a mesma chave do ⚙️ CONFIG da fila\n  somente_numeros: [],                   // MODO TESTE: ex. ['5579999998888'] => só responde esses números. Vazio [] = responde todos\n  teste_no_proprio_numero: false,        // SÓ PARA TESTE: true = o robô responde ao que você escreve na conversa \"Você\" (consigo mesmo) do WhatsApp da empresa\n  // ---- AGENDA (robô 'Agenda: confirmação e lembrete') ----\n  agenda_url: '',                        // URL de produção do nó 'Resposta do cliente' da agenda (ex. 'http://localhost:5678/webhook/cajubyte-agenda-resposta'). Vazio = sem agenda\n  agenda_chave: 'TROQUE-ESTA-CHAVE',     // a mesma 'chave' do ⚙️ CONFIG da agenda\n  boas_vindas: 'Olá! 👋 Você está falando com o atendimento da *Café Exemplo*.',\n  fora_horario: 'Estamos fora do horário agora (seg a sáb, 8h às 18h), mas já anotei sua mensagem e respondemos assim que abrirmos. 😉',\n  menu: [\n    { n: '1', titulo: 'Horário e endereço', resposta: 'Abrimos de seg a sáb, 8h às 18h. Rua Exemplo, 123 – Aracaju. 📍 https://maps.google.com/?q=Aracaju' },\n    { n: '2', titulo: 'Cardápio / preços',  resposta: 'Veja nosso cardápio: https://exemplo.com/cardapio' },\n    { n: '3', titulo: 'Agendar / reservar', resposta: 'Me diga *dia, horário e nome* que a equipe confirma com você. 📅', avisar_dono: true },\n    { n: '4', titulo: 'Falar com uma pessoa', resposta: 'Certo! Já chamei alguém da equipe, é só aguardar um pouquinho. 🙋', avisar_dono: true, fila: true },\n  ],\n  palavras: [ // respostas automáticas por palavra-chave (sem o cliente usar o menu)\n    { chaves: ['pix','pagamento','cartão','cartao'], resposta: 'Aceitamos Pix, cartão e dinheiro. 💳' },\n    { chaves: ['entrega','delivery'], resposta: 'Fazemos entrega em Aracaju pelo iFood e pelo nosso WhatsApp. 🛵' },\n  ],\n}}];"
+      },
+      "id": "f095edfb-6569-48e9-ac72-881ac408b370",
+      "name": "⚙️ CONFIG",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.waha_url }}/api/{{ $json.waha_sessao }}/lids/{{ (f => String(f).endsWith('@lid') ? f : 'pn/' + f)(($('Mensagem recebida (WAHA)').first().json.body.payload || {}).from || '') }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "id": "0c8f8f11-0813-4d01-a58a-568936fa2c0e",
+      "name": "Descobrir número",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Decide o que responder. Não precisa mexer aqui.\nconst cfg = $('⚙️ CONFIG').first().json;\n// ---- travas de segurança: endereço com senha + número da empresa ----\nconst _w = $('Mensagem recebida (WAHA)').first().json;\nif (cfg.segredo_webhook && String((_w.query || {}).segredo || '') !== String(cfg.segredo_webhook)) return [];\nif (cfg.numero_da_empresa) {\n  const _meu = String(((_w.body || {}).me || {}).id || '').replace(/\\D/g, ''), _esp = String(cfg.numero_da_empresa).replace(/\\D/g, '');\n  if (!_meu || _meu.slice(-8) !== _esp.slice(-8)) return [];   // sessão de outro número: não responde\n}\nconst b = $('Mensagem recebida (WAHA)').first().json.body || {};\nconst p = b.payload || {};\nconst st = $getWorkflowStaticData('global');\nst.pausa = st.pausa || {}; st.visto = st.visto || {};\n// MODO TESTE no próprio número: mensagem escrita por você na conversa consigo mesmo vira \"mensagem de cliente\"\nconst _dg = x => String(x || '').replace(/\\D/g, ''); const _eu = [(b.me || {}).id, (b.me || {}).lid].map(_dg).filter(Boolean);\nconst autoconversa = !!cfg.teste_no_proprio_numero && !!p.fromMe && p.source !== 'api' && _eu.includes(_dg(p.from)) && _eu.includes(_dg(p.to || p.from));\nconst chat = autoconversa ? (p.to || p.from) : (p.from || '');\nconst agora = Date.now();\n// o WhatsApp novo identifica contatos por um código interno (@lid); o nó anterior descobre o número real\nconst pn = String(($('Descobrir número').first().json || {}).pn || chat);\nconst fone = pn.replace(/\\D/g, '');\n\n// ignora: grupos, status, mensagens sem texto\nif (!chat || chat.endsWith('@g.us') || chat.includes('status@')) return [];\n\n// mensagem enviada pela própria empresa (equipe respondeu pelo celular) => pausa o robô nesse chat\nif (p.fromMe && p.source === 'api') return [];   // mensagem enviada pelo próprio robô: ignora\nif (p.fromMe && !autoconversa) { st.pausa[p.to || chat] = agora + cfg.pausa_humano_horas * 3600e3;\n  return [{ json: { chat: p.to || chat, resposta: '', avisar: false, fila: 'atendido' } }]; }  // equipe respondeu: sai da fila\nconst teste = (cfg.somente_numeros || []).map(n => String(n).replace(/\\D/g, '')).filter(n => n.length >= 8);\nif ((cfg.somente_numeros || []).length && !teste.some(n => fone.endsWith(n.slice(-8)))) return [];\n\nconst txt = String(p.body || '').trim();\n// pode ser resposta ao pedido de confirmação da agenda (1/2/3, sim, cancelar...)? Quem decide é o robô da agenda\nconst consultar_agenda = !!cfg.agenda_url && /^\\s*\\*?(1|2|3|sim|ok|confirm\\w*|remarc\\w*|reagend\\w*|cancel\\w*|desmarc\\w*|n[aã]o (vou|posso|poderei|consigo))\\b/i.test(txt);\nif ((st.pausa[chat] || 0) > agora) {   // equipe conversando: o robô fica quieto (só a agenda ainda pode responder)\n  if (!consultar_agenda) return [];\n  return [{ json: { chat, resposta: '', avisar: false, fila: '', pausado: true, consultar_agenda, fone, mensagem: txt, nome: p._data?.notifyName || '' } }];\n}\nconst t = txt.toLowerCase();\nconst d = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));\nconst aberto = cfg.horario.dias.includes(d.getDay()) && d.getHours() >= cfg.horario.abre && d.getHours() < cfg.horario.fecha;\nconst menuTxt = cfg.menu.map(m => `*${m.n}* – ${m.titulo}`).join('\\n');\n\nlet resposta, avisar = false;\nconst op = cfg.menu.find(m => t === m.n || t === m.titulo.toLowerCase());\nconst kw = cfg.palavras.find(k => k.chaves.some(c => t.includes(c)));\nif (op) { resposta = op.resposta; avisar = !!op.avisar_dono; }\nelse if (kw) { resposta = kw.resposta; }\nelse {\n  const novo = !st.visto[chat] || agora - st.visto[chat] > 12 * 3600e3;\n  resposta = novo ? `${cfg.boas_vindas}\\n\\nComo posso ajudar? Responda com o número:\\n${menuTxt}`\n                  : `Não entendi 😅. Responda com o número:\\n${menuTxt}`;\n}\nif (!aberto) { resposta = `${resposta}\\n\\n_${cfg.fora_horario}_`; }\nst.visto[chat] = agora;\nconst fila = op && op.fila && cfg.fila_url ? 'entrar' : '';\nreturn [{ json: { chat, resposta, avisar, fila, consultar_agenda, nome: p._data?.notifyName || '', fone, mensagem: txt,\n  aviso_dono: `🔔 Cliente pediu atendimento (${op ? op.titulo : ''})\\nNome: ${p._data?.notifyName || '-'}\\nNúmero: wa.me/${fone}\\nMensagem: ${txt}` } }];"
+      },
+      "id": "42760393-440e-408d-ae5d-f05a23036291",
+      "name": "Decidir resposta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.consultar_agenda ? true : false }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1045aac0-d4cc-4572-a3a7-c91c82fe8282",
+      "name": "Perguntar à agenda?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        660,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('⚙️ CONFIG').first().json.agenda_url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chave: $('⚙️ CONFIG').first().json.agenda_chave, fone: $json.fone, texto: $json.mensagem, chat: $json.chat }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "886dc1e3-71f1-41e6-bf71-733fd4bb7952",
+      "name": "Agenda: é resposta?",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        460
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Junta a decisão do atendente com a da agenda (se a mensagem era resposta a um pedido de confirmação).\nconst d = $('Decidir resposta').first().json;\nconst cfg = $('⚙️ CONFIG').first().json;\nconst st = $getWorkflowStaticData('global'); st.pausa = st.pausa || {};\nconst pausar = () => { st.pausa[d.chat] = Date.now() + cfg.pausa_humano_horas * 3600e3; };\nlet a = {};\nif (d.consultar_agenda) { try { a = $('Agenda: é resposta?').first().json || {}; } catch (e) { a = {}; } }\nif (a.tratado === true && a.resposta) {\n  if (a.pausar) pausar();   // cliente quer remarcar: a equipe assume a conversa\n  return [{ json: { ...d, resposta: a.resposta, avisar: !!a.aviso_dono, aviso_dono: a.aviso_dono || '', fila: '', agenda: true } }];\n}\nif (d.pausado) return [];\nif (d.avisar) pausar();\nreturn [{ json: d }];"
+      },
+      "id": "43ba3be0-9b2f-4f89-a1d3-94fe9f622512",
+      "name": "Resposta final",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.resposta && !$json.fila ? true : false }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c7c81e6e-943a-40c1-bf90-07729bafb684",
+      "name": "Responder agora?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('⚙️ CONFIG').first().json.waha_url }}/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: $('⚙️ CONFIG').first().json.waha_sessao, chatId: $json.chat, text: $json.resposta }) }}",
+        "options": {}
+      },
+      "id": "c50c4d8d-b0ce-4b9b-a50d-8795ae6cf2fd",
+      "name": "Responder cliente",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        -120
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.fila ? true : false }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "afe58827-42cb-4c20-b4a9-53c8b359f67a",
+      "name": "Fila?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('⚙️ CONFIG').first().json.fila_url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chave: $('⚙️ CONFIG').first().json.fila_chave, acao: $json.fila, chat: $json.chat, nome: $json.nome, fone: $json.fone, mensagem: $json.mensagem, por: 'celular' }) }}",
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "id": "a861656b-004c-4bc0-a3c0-cce16ade62ac",
+      "name": "Fila: entrar/sair",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        -320
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Resposta final').first().json.fila }}",
+              "rightValue": "entrar",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8a77c432-c50a-409b-97fb-78cf3a368d69",
+      "name": "Entrou na fila?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('⚙️ CONFIG').first().json.waha_url }}/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: $('⚙️ CONFIG').first().json.waha_sessao, chatId: $('Resposta final').first().json.chat, text: $('Resposta final').first().json.resposta + ($json.texto_posicao ? '\\n\\n' + $json.texto_posicao : '') }) }}",
+        "options": {}
+      },
+      "id": "b9330d2b-8a66-48f4-acb2-0726e3497c9e",
+      "name": "Responder com posição na fila",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2000,
+        -340
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.avisar }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "28ae7b25-d873-45db-bf23-e4dc7196d55b",
+      "name": "Avisar o dono?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('⚙️ CONFIG').first().json.waha_url }}/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: $('⚙️ CONFIG').first().json.waha_sessao, chatId: $('⚙️ CONFIG').first().json.whatsapp_dono, text: $('Resposta final').first().json.aviso_dono }) }}",
+        "options": {}
+      },
+      "id": "7fb858b2-2c2c-4ee9-a70f-46fa200608be",
+      "name": "Aviso para o dono",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        100
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Mensagem recebida (WAHA)": {
+      "main": [
+        [
+          {
+            "node": "⚙️ CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⚙️ CONFIG": {
+      "main": [
+        [
+          {
+            "node": "Descobrir número",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Descobrir número": {
+      "main": [
+        [
+          {
+            "node": "Decidir resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decidir resposta": {
+      "main": [
+        [
+          {
+            "node": "Perguntar à agenda?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Perguntar à agenda?": {
+      "main": [
+        [
+          {
+            "node": "Agenda: é resposta?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resposta final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agenda: é resposta?": {
+      "main": [
+        [
+          {
+            "node": "Resposta final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resposta final": {
+      "main": [
+        [
+          {
+            "node": "Responder agora?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Avisar o dono?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fila?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder agora?": {
+      "main": [
+        [
+          {
+            "node": "Responder cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fila?": {
+      "main": [
+        [
+          {
+            "node": "Fila: entrar/sair",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fila: entrar/sair": {
+      "main": [
+        [
+          {
+            "node": "Entrou na fila?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Entrou na fila?": {
+      "main": [
+        [
+          {
+            "node": "Responder com posição na fila",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Avisar o dono?": {
+      "main": [
+        [
+          {
+            "node": "Aviso para o dono",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {}
+}

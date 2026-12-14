@@ -1,0 +1,12 @@
+[Unit]
+Description=Servidor Cajubyte (Tailscale + programas)
+After=docker.service tailscaled.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+RequiresMountsFor=/srv/dados
+[Service]
+Type=simple
+TimeoutStartSec=4000
+ExecStart=/usr/local/sbin/cajubyte-iniciar
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,239 @@
+{
+  "id": "CjbBaixaAsaas001",
+  "name": "Cajubyte – Baixa automática de pagamentos (Asaas) (MODELO)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 💳 Baixa automática de pagamentos (Asaas)\n**Toda hora (7h–21h):**\n1. Cria no Asaas a cobrança de quem vence nos próximos dias (Pix, boleto ou cartão) e grava o **link** na planilha — os robôs de cobrança já mandam esse link no WhatsApp.\n2. Confere quem pagou e marca **pago = SIM** sozinho (com data e forma). Você recebe um aviso.\n\nFunciona com a aba **Cobrancas** (clientes da empresa) ou **Clientes** (mensalidades da Cajubyte).\nPrecisa da coluna **cpf_cnpj** (o Asaas exige). As colunas link_pagamento, asaas_id, pago_em, forma e obs o robô cria sozinho.\nCredenciais: **Google Sheets** e **WAHA API**. Comece com o Asaas de TESTE (sandbox).",
+        "width": 560,
+        "height": 360,
+        "color": 5
+      },
+      "id": "21f049f0-c072-4590-b005-e31656f363a5",
+      "name": "Nota 1c3e",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7-21 * * *"
+            }
+          ]
+        }
+      },
+      "id": "0d700058-e415-4024-94b6-220837895df4",
+      "name": "Toda hora 7h–21h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ====== PREENCHA AQUI ======\nreturn [{ json: {\n  empresa: 'Loja Exemplo',\n  // Asaas: TESTE = 'https://api-sandbox.asaas.com/v3'   |   DE VERDADE = 'https://api.asaas.com/v3'\n  asaas_url: 'https://api-sandbox.asaas.com/v3',\n  asaas_chave: 'COLE_AQUI_A_CHAVE_DO_ASAAS',   // Asaas > Integrações > Chaves de API\n  planilha_id: 'COLE_AQUI_O_ID_DA_PLANILHA',\n  aba: 'Cobrancas',   // ou 'Clientes' (mensalidades da Cajubyte)\n  // colunas: cliente | whatsapp | cpf_cnpj | descricao (ou plano) | valor | vencimento (dd/mm/aaaa) | pago\n  //          + o robô preenche: link_pagamento | asaas_id | pago_em | forma | obs\n  gerar_dias_antes: 5,          // cria a cobrança no Asaas X dias antes do vencimento\n  forma: 'UNDEFINED',           // UNDEFINED = o cliente escolhe Pix, boleto ou cartão | 'PIX' | 'BOLETO'\n  multa_pct: 2, juros_mes_pct: 1,\n  avisar_dono: true,\n  waha_url: 'http://waha:3000', waha_sessao: 'default',\n  whatsapp_dono: '5579999999999@c.us',\n}}];"
+      },
+      "id": "994a64be-c4a3-4f14-a8c0-aa430f396b36",
+      "name": "⚙️ CONFIG",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('⚙️ CONFIG').first().json.planilha_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('⚙️ CONFIG').first().json.aba }}"
+        },
+        "options": {}
+      },
+      "id": "6b844640-a887-4215-8e0b-4fb4db018d88",
+      "name": "Ler planilha",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Conversa com o Asaas: cria cobranças que estão chegando e confere quem pagou.\n// Só devolve as linhas que mudaram (o próximo passo grava na planilha).\nconst cfg = $('⚙️ CONFIG').first().json;\nconst H = { access_token: cfg.asaas_chave, 'User-Agent': 'cajubyte-n8n', 'Content-Type': 'application/json' };\nconst api = async (method, path, body) => {\n  try {\n    return await this.helpers.httpRequest({ method, url: cfg.asaas_url + path, headers: H, body, json: true });\n  } catch (e) {\n    const d = e?.response?.body?.errors?.[0]?.description || e?.cause?.response?.data?.errors?.[0]?.description;\n    throw new Error(d || e.message);\n  }\n};\nif (!cfg.asaas_chave || /COLE_AQUI/.test(cfg.asaas_chave)) return [];\nconst tz = (d) => new Date(d.toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));\nconst hoje = tz(new Date()); hoje.setHours(0, 0, 0, 0);\nconst iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;\nconst br = (s) => { const [a, m, d] = String(s || '').slice(0, 10).split('-'); return d ? `${d}/${m}/${a}` : ''; };\nconst valorNum = (v) => typeof v === 'number' ? v : Number(String(v ?? '').replace(/[^\\d,.-]/g, '').replace(/\\.(?=\\d{3}(\\D|$))/g, '').replace(',', '.'));\nconst FORMAS = { PIX: 'Pix', BOLETO: 'Boleto', CREDIT_CARD: 'Cartão de crédito', DEBIT_CARD: 'Cartão de débito', UNDEFINED: 'Pix/boleto' };\nconst PAGO = ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'];\nconst clientes = {};   // cpf -> id no Asaas (para não procurar 2 vezes)\nconst out = [];\nfor (const it of $input.all()) {\n  const r = it.json;\n  if (!r.cliente || !r.row_number) continue;\n  if (/^s/i.test(String(r.pago || '').trim())) continue;              // já está pago\n  const muda = { row_number: r.row_number };\n  try {\n    if (r.asaas_id) {                                                // 1) já tem cobrança: pagou?\n      const p = await api('GET', `/payments/${encodeURIComponent(r.asaas_id)}`);\n      if (!p || !p.status) throw new Error('resposta inesperada ao conferir a cobrança');\n      if (PAGO.includes(p.status)) {\n        Object.assign(muda, { pago: 'SIM', pago_em: br(p.clientPaymentDate || p.paymentDate || p.confirmedDate) || br(iso(hoje)),\n                              forma: p.status === 'RECEIVED_IN_CASH' ? 'Dinheiro (baixa manual no Asaas)' : (FORMAS[p.billingType] || p.billingType), obs: '' });\n        out.push({ json: muda, pairedItem: it.pairedItem });\n      } else if (['DELETED', 'REFUNDED'].includes(p.status) || p.deleted) {\n        if (r.obs !== 'cobrança apagada/estornada no Asaas') out.push({ json: { ...muda, obs: 'cobrança apagada/estornada no Asaas' } });\n      }\n      continue;\n    }\n    const [dd, mm, aa] = String(r.vencimento || '').split('/').map(Number);  // 2) ainda não tem: está na hora de criar?\n    if (!dd || !mm || !aa) continue;\n    const venc = new Date(aa, mm - 1, dd);\n    const faltam = Math.round((venc - hoje) / 864e5);\n    if (faltam > Number(cfg.gerar_dias_antes ?? 5)) continue;\n    const cpf = String(r.cpf_cnpj || '').replace(/\\D/g, '');\n    const valor = valorNum(r.valor);\n    if (![11, 14].includes(cpf.length) || !valor) {\n      const aviso = !valor ? 'falta o valor' : 'falta o CPF/CNPJ para gerar a cobrança';\n      if (r.obs !== aviso) out.push({ json: { ...muda, obs: aviso } });\n      continue;\n    }\n    let cid = clientes[cpf];\n    if (!cid) {\n      const achou = await api('GET', `/customers?cpfCnpj=${cpf}&limit=1`);\n      cid = achou.data?.[0]?.id;\n      if (!cid) {\n        const fone = String(r.whatsapp || '').replace(/\\D/g, '').replace(/^55(?=\\d{10,11}$)/, '');\n        const novo = await api('POST', '/customers', { name: String(r.cliente), cpfCnpj: cpf,\n          ...(fone.length >= 10 ? { mobilePhone: fone } : {}), notificationDisabled: true });  // os avisos saem pelo nosso WhatsApp\n        cid = novo.id;\n      }\n      if (!/^cus_/.test(String(cid || ''))) throw new Error('não consegui achar/criar o cliente');\n      clientes[cpf] = cid;\n    }\n    const p = await api('POST', '/payments', {\n      customer: cid, billingType: cfg.forma || 'UNDEFINED', value: valor,\n      dueDate: iso(venc < hoje ? hoje : venc),\n      description: `${cfg.empresa} – ${r.descricao || r.plano || 'Mensalidade'} (venc. ${r.vencimento})`,\n      externalReference: `${cfg.aba}:${r.row_number}:${r.vencimento}`,\n      fine: { value: Number(cfg.multa_pct || 0) }, interest: { value: Number(cfg.juros_mes_pct || 0) },\n    });\n    if (!/^pay_/.test(String(p?.id || '')) || !p.invoiceUrl) throw new Error('resposta inesperada ao criar a cobrança');\n    out.push({ json: { ...muda, asaas_id: p.id, link_pagamento: p.invoiceUrl, obs: '' } });\n  } catch (e) {\n    const aviso = 'Asaas: ' + String(e.message).slice(0, 150);\n    if (r.obs !== aviso) out.push({ json: { ...muda, obs: aviso } });\n  }\n}\nreturn out;"
+      },
+      "id": "e29a2f35-319d-4d6b-a524-10cec90c951c",
+      "name": "Falar com o Asaas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('⚙️ CONFIG').first().json.planilha_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('⚙️ CONFIG').first().json.aba }}"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "row_number"
+          ],
+          "schema": []
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "handlingExtraData": "insertInNewColumn"
+        }
+      },
+      "id": "a23bc673-26b7-42dd-8fa9-822060602520",
+      "name": "Atualizar planilha",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('⚙️ CONFIG').first().json;\nconst linhas = Object.fromEntries($('Ler planilha').all().map(i => [i.json.row_number, i.json]));\nconst novos = $('Falar com o Asaas').all().map(i => i.json);\nconst pagos = novos.filter(m => m.pago === 'SIM').map(m => `• ${linhas[m.row_number]?.cliente} – R$ ${linhas[m.row_number]?.valor} (${m.forma}, ${m.pago_em})`);\nconst criadas = novos.filter(m => m.asaas_id).map(m => `• ${linhas[m.row_number]?.cliente} – venc. ${linhas[m.row_number]?.vencimento}`);\nconst erros = novos.filter(m => m.obs).map(m => `• ${linhas[m.row_number]?.cliente}: ${m.obs}`);\nif (!cfg.avisar_dono || !(pagos.length + criadas.length + erros.length)) return [];\nconst partes = [`*[${cfg.empresa}] Pagamentos (Asaas)*`];\nif (pagos.length) partes.push(`💚 *Recebidos:*\\n${pagos.join('\\n')}`);\nif (criadas.length) partes.push(`🧾 *Cobranças criadas (link já está na planilha):*\\n${criadas.join('\\n')}`);\nif (erros.length) partes.push(`⚠️ *Precisa de atenção:*\\n${erros.join('\\n')}`);\nreturn [{ json: { texto: partes.join('\\n\\n') } }];"
+      },
+      "id": "9dcb2cfd-348c-4f5b-8b07-78c72621a4bd",
+      "name": "Montar aviso",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('⚙️ CONFIG').first().json.waha_url }}/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: $('⚙️ CONFIG').first().json.waha_sessao, chatId: $('⚙️ CONFIG').first().json.whatsapp_dono, text: $json.texto }) }}",
+        "options": {}
+      },
+      "id": "c758afc4-cc02-4e6e-9522-d84631c6043d",
+      "name": "Avisar o dono",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Toda hora 7h–21h": {
+      "main": [
+        [
+          {
+            "node": "⚙️ CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⚙️ CONFIG": {
+      "main": [
+        [
+          {
+            "node": "Ler planilha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler planilha": {
+      "main": [
+        [
+          {
+            "node": "Falar com o Asaas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Falar com o Asaas": {
+      "main": [
+        [
+          {
+            "node": "Atualizar planilha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Atualizar planilha": {
+      "main": [
+        [
+          {
+            "node": "Montar aviso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar aviso": {
+      "main": [
+        [
+          {
+            "node": "Avisar o dono",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {}
+}

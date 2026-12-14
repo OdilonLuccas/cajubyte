@@ -1,0 +1,191 @@
+{
+  "id": "1odaCkjcI3GfJAGg",
+  "name": "Cajubyte – Chamados de suporte (MODELO)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 🖥️ Suporte – Abertura de chamado\nRecebe um chamado (formulário do site, Google Forms ou atalho no celular do cliente), grava na planilha de chamados e avisa o Odilon no WhatsApp.\n\nTeste: `curl -X POST <url> -H 'Content-Type: application/json' -d '{\"cliente\":\"Café\",\"contato\":\"Ana\",\"problema\":\"Impressora parou\"}'`\nA planilha alimenta o relatório mensal.",
+        "width": 480,
+        "height": 260,
+        "color": 5
+      },
+      "id": "80549244-76a6-449f-a2b0-8bc39c1227b9",
+      "name": "Nota cd3e",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cajubyte-chamado",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "fef52dc9-55ac-466a-add8-1a41fd98d531",
+      "name": "Novo chamado",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "9ed2f416-f9b8-4550-aee4-266e250b98a2"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ====== PREENCHA AQUI ======\nreturn [{ json: {\n  waha_url: 'http://waha:3000', waha_sessao: 'default',\n  whatsapp_odilon: '5579999999999@c.us',\n  planilha_id: 'COLE_AQUI_O_ID_DA_PLANILHA_DE_CHAMADOS',\n  aba: 'Chamados', // colunas: numero | data | cliente | contato | problema | status | solucao | minutos\n  segredo_formulario: '',  // senha do endereço (o formulário chama ...?segredo=ESTA-SENHA). Vazio = sem trava (só teste)\n}}];"
+      },
+      "id": "56c7cc96-8b48-4cd7-8f8e-d42bbb96c445",
+      "name": "⚙️ CONFIG",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Recebe o formulário (Google Forms/site) e monta o chamado.\nconst _cfg = $('⚙️ CONFIG').first().json, _w = $('Novo chamado').first().json;\nif (_cfg.segredo_formulario && String((_w.query || {}).segredo || '') !== String(_cfg.segredo_formulario)) throw new Error('senha do endereço errada');\nconst b = $('Novo chamado').first().json.body || {};\nconst agora = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }).replace(',', '');   // ex.: 08/12/2026 21:51\nconst sp = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));   // data de Brasília\nconst numero = 'CH-' + String(sp.getFullYear()).slice(2) + String(sp.getMonth() + 1).padStart(2, '0') + String(sp.getDate()).padStart(2, '0') + '-' + Math.floor(Math.random() * 900 + 100);\nreturn [{ json: { numero, data: agora, cliente: b.cliente || '?', contato: b.contato || '?',\n  problema: b.problema || '?', status: 'Aberto', solucao: '', minutos: '' } }];"
+      },
+      "id": "d45f145f-1206-495f-94d7-cb0de13891ce",
+      "name": "Montar chamado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('⚙️ CONFIG').first().json.planilha_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('⚙️ CONFIG').first().json.aba }}"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "157297bd-db8d-48fb-9f5c-6f509a270f60",
+      "name": "Gravar na planilha",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('⚙️ CONFIG').first().json.waha_url }}/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: $('⚙️ CONFIG').first().json.waha_sessao, chatId: $('⚙️ CONFIG').first().json.whatsapp_odilon, text: `🆕 Chamado ${$('Montar chamado').first().json.numero}\\n${$('Montar chamado').first().json.cliente} (${$('Montar chamado').first().json.contato})\\n${$('Montar chamado').first().json.problema}` }) }}",
+        "options": {}
+      },
+      "id": "5b838a66-2b81-4dfe-b52b-411f70dc9f4c",
+      "name": "Avisar Odilon",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { ok: true, numero: $('Montar chamado').first().json.numero, mensagem: 'Chamado aberto! Em breve entraremos em contato.' } }];"
+      },
+      "id": "e87b4368-05cd-48df-a789-73c84f84ae53",
+      "name": "Responder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Novo chamado": {
+      "main": [
+        [
+          {
+            "node": "⚙️ CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⚙️ CONFIG": {
+      "main": [
+        [
+          {
+            "node": "Montar chamado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar chamado": {
+      "main": [
+        [
+          {
+            "node": "Gravar na planilha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gravar na planilha": {
+      "main": [
+        [
+          {
+            "node": "Avisar Odilon",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Avisar Odilon": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {}
+}

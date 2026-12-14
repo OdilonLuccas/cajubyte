@@ -1,0 +1,27 @@
+#!/bin/bash
+# Liga o servidor Cajubyte: Tailscale (rede privada) + programas. Roda a cada boot (cajubyte.service).
+set -u
+cd /srv/cajubyte
+LOGIN=/srv/cajubyte/TAILSCALE-LOGIN.txt
+docker compose up -d --remove-orphans   # programas (sem o Caddy)
+# 1º boot: pede login no Tailscale e deixa o link num arquivo e na tela do servidor
+for i in $(seq 1 360); do
+  st=$(tailscale status --json 2>/dev/null | jq -r .BackendState)
+  [ "$st" = Running ] && break
+  if [ "$st" = NeedsLogin ] || [ "$st" = NoState ] || [ -z "$st" ]; then
+    pgrep -f "tailscale up" >/dev/null || (tailscale up --hostname=cajubyte --operator=odilon >/dev/null 2>&1 &)
+  fi
+  url=$(tailscale status --json 2>/dev/null | jq -r '.AuthURL // empty')
+  if [ -n "$url" ]; then
+    echo "Abra este link para ligar o servidor ao Tailscale: $url" > $LOGIN; chown odilon: $LOGIN
+    printf 'Cajubyte: abra para ligar ao Tailscale:\n%s\n\n' "$url" > /etc/issue.d/cajubyte.issue
+  fi
+  sleep 10
+done
+rm -f $LOGIN
+host=$(tailscale status --json | jq -r '.Self.DNSName' | sed 's/\.$//')
+[ -z "$host" ] && exit 1
+if ! grep -q "^TS_HOST=$host$" .env; then sed -i "s/^TS_HOST=.*/TS_HOST=$host/" .env; fi
+ip4=$(ip -4 -o addr show scope global | awk '$2 ~ /^en/{print $4; exit}')
+printf 'Servidor Cajubyte  |  https://%s  |  rede local: %s\n\n' "$host" "$ip4" > /etc/issue.d/cajubyte.issue
+docker compose --profile tailscale up -d --remove-orphans

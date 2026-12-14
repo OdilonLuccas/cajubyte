@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<style>
+  body { margin:0; width: 400px; font-family: system-ui, sans-serif; background:#FFF7EC; color:#12263F; }
+  .topo { display:flex; gap:6px; padding:8px; background:#12263F; }
+  .topo button { flex:1; border:0; border-radius:8px; padding:7px; font-weight:700; cursor:pointer; background:#F6B21A; color:#12263F; }
+  .topo button.sec { background:#24415f; color:#FFF7EC; flex:0 0 auto; }
+  iframe { border:0; width:400px; height:540px; display:block; }
+  .aviso { padding: 24px 18px; font-size: 14px; line-height: 1.5; }
+  .aviso button { margin-top: 10px; border:0; border-radius:8px; padding:8px 12px; font-weight:700; background:#E8542F; color:#fff; cursor:pointer; }
+</style></head>
+<body>
+  <div class="topo"><button id="janela">Abrir em janela fixa</button><button class="sec" id="opcoes" title="Configurar">⚙️</button></div>
+  <div id="conteudo"></div>
+  <script src="comum.js"></script>
+  <script src="popup.js"></script>
+</body></html>

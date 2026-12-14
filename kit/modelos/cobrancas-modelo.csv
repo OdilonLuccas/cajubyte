@@ -1,0 +1,3 @@
+cliente,whatsapp,cpf_cnpj,descricao,valor,vencimento,pago,link_pagamento
+Maria Souza,(79) 99999-0001,,Mensalidade de dezembro,150,10/12/2026,NÃO,
+João Lima,(79) 99999-0002,,Parcela 2/3,320,15/12/2026,SIM,

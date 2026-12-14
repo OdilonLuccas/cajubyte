@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Computadores – Cajubyte</title>
+<style>
+  :root { --navy:#12263F; --caju:#E8542F; --amarelo:#F6B21A; --creme:#FFF7EC; --verde:#2BB673; --cinza:#6b7280; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--creme); color: var(--navy); }
+  header { background: var(--navy); color: var(--creme); padding: 12px 16px; display:flex; align-items:center; gap:12px; position: sticky; top:0; z-index:2; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin:0; flex:1; }
+  header h1 b { color: var(--amarelo); }
+  header select, header input { border:0; border-radius:8px; padding:6px 8px; font-size:14px; }
+  .stats { display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; padding: 12px 16px 4px; }
+  .stat { background:#fff; border-radius:12px; padding:10px 12px; box-shadow: 0 1px 3px rgba(18,38,63,.08); cursor:pointer; border:2px solid transparent; }
+  .stat.ativo { border-color: var(--navy); }
+  .stat .v { font-size: 24px; font-weight: 800; } .stat .r { font-size: 12px; color: var(--cinza); }
+  .stat.p .v { color: var(--caju); } .stat.a .v { color: #b07d00; } .stat.s .v { color: var(--cinza); }
+  main { padding: 8px 16px 24px; display:grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap:10px; }
+  .vazio { grid-column: 1 / -1; text-align:center; color: var(--cinza); padding: 40px 10px; font-size: 16px; }
+  .pc { background:#fff; border-radius:14px; padding:12px 14px; border-left: 6px solid var(--verde); box-shadow: 0 1px 3px rgba(18,38,63,.1); cursor:pointer; }
+  .pc.atencao { border-left-color: var(--amarelo); } .pc.problema { border-left-color: var(--caju); } .pc.off { border-left-color: #9ca3af; opacity:.85; }
+  .topo { display:flex; justify-content: space-between; gap:8px; align-items: baseline; }
+  .nome { font-weight: 800; font-size: 16px; } .emp { font-size: 12px; color: var(--cinza); }
+  .det { font-size: 13px; color: var(--cinza); margin-top:2px; }
+  .lst { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; }
+  .lst li { padding: 2px 0; }
+  .tudo { display:none; margin-top: 10px; border-top: 1px solid #eee; padding-top: 8px; font-size: 13px; }
+  .pc.aberto .tudo { display:block; }
+  table { width:100%; border-collapse: collapse; } td { padding: 3px 4px; border-bottom: 1px solid #f2f2f2; vertical-align: top; }
+  .st { width: 18px; }
+  .btns { display:flex; gap:6px; margin-top:8px; flex-wrap: wrap; }
+  button, .btn { border:0; border-radius: 10px; padding: 7px 11px; font-weight:700; cursor:pointer; font-size: 13px; text-decoration:none; }
+  .rem { background: var(--navy); color: var(--creme); } .esq { background: transparent; color: var(--cinza); font-weight:500; }
+  h2 { font-size: 16px; margin: 8px 16px 6px; }
+  .log { margin: 0 16px 30px; background:#fff; border-radius:12px; padding: 6px 12px; font-size: 13px; box-shadow: 0 1px 3px rgba(18,38,63,.08); }
+  .log div { padding: 5px 0; border-bottom: 1px solid #f2f2f2; } .log .g { color: #8a1c0e; font-weight: 600; }
+  .erro { background: #fdecea; color: #8a1c0e; margin: 10px 16px 0; padding: 10px; border-radius: 10px; display:none; }
+  .quem { background: #eef2ff; color: #283a8a; border-radius: 6px; padding: 0 5px; font-size: 12px; }
+  @media (max-width: 520px) { .stats { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🖥️ Computadores <b id="titulo"></b></h1>
+  <select id="filtroEmp" style="display:none"></select>
+  <input id="busca" placeholder="procurar PC ou usuário" size="16">
+  <span id="atualizado" style="font-size:12px;opacity:.8"></span>
+</header>
+<div class="erro" id="erro"></div>
+<section class="stats">
+  <div class="stat" data-f=""><div class="v" id="nTotal">–</div><div class="r">computadores</div></div>
+  <div class="stat p" data-f="problema"><div class="v" id="nProb">–</div><div class="r">com problema</div></div>
+  <div class="stat a" data-f="atencao"><div class="v" id="nAten">–</div><div class="r">pedem atenção</div></div>
+  <div class="stat s" data-f="off"><div class="v" id="nOff">–</div><div class="r">sem contato</div></div>
+</section>
+<main id="lista"><div class="vazio">Carregando…</div></main>
+<h2>Últimas mudanças</h2>
+<div class="log" id="log"></div>
+<script>
+const P = new URLSearchParams(location.search);
+const CHAVE = P.get('chave') || '';
+const BASE = location.origin + location.pathname;                       // .../webhook/cajubyte-pcs-painel
+const ACAO = BASE.replace(/-painel\/?$/, '');                           // .../webhook/cajubyte-pcs
+let dados = null, filtro = '', abertos = new Set();
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ha = (ms) => { const m = (Date.now() - ms) / 60000; return m < 60 ? Math.max(1, Math.round(m)) + ' min' : m < 2880 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' dias'; };
+const ICO = { problema: '⛔', atencao: '⚠️', ok: '✅', info: 'ℹ️' };
+const estado = (p) => p.sem_contato ? 'off' : p.resumo.problema ? 'problema' : p.resumo.atencao ? 'atencao' : 'ok';
+
+function render() {
+  if (!dados) return;
+  const emp = $('filtroEmp').value, q = $('busca').value.toLowerCase().trim();
+  let pcs = (dados.pcs || []).filter(p => (!emp || p.empresa === emp) && (!q || (p.pc + ' ' + p.usuario + ' ' + p.empresa).toLowerCase().includes(q)));
+  $('nTotal').textContent = pcs.length;
+  $('nProb').textContent = pcs.filter(p => estado(p) === 'problema').length;
+  $('nAten').textContent = pcs.filter(p => estado(p) === 'atencao').length;
+  $('nOff').textContent = pcs.filter(p => estado(p) === 'off').length;
+  document.querySelectorAll('.stat').forEach(s => s.classList.toggle('ativo', s.dataset.f === filtro && !!filtro));
+  if (filtro) pcs = pcs.filter(p => estado(p) === filtro);
+  const peso = { problema: 0, off: 1, atencao: 2, ok: 3 };
+  pcs.sort((a, b) => peso[estado(a)] - peso[estado(b)] || a.empresa.localeCompare(b.empresa) || a.pc.localeCompare(b.pc));
+  $('atualizado').textContent = 'atualizado ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  if (!pcs.length) { $('lista').innerHTML = `<div class="vazio">${(dados.pcs || []).length ? 'Nenhum computador neste filtro.' : 'Nenhum computador ainda. Instale o vigia (instalar-monitor.ps1) no primeiro PC.'}</div>`; }
+  else $('lista').innerHTML = pcs.map(p => {
+    const e = estado(p), ruins = p.itens.filter(i => i.status === 'problema' || i.status === 'atencao');
+    const evs = (dados.log || []).filter(l => l.pc_id === p.id).slice(0, 8);
+    return `<div class="pc ${e === 'ok' ? '' : e} ${abertos.has(p.id) ? 'aberto' : ''}" data-id="${esc(p.id)}">
+      <div class="topo"><div><div class="nome">${e === 'off' ? '💤' : ICO[e]} ${esc(p.pc)}</div>${dados.admin ? `<div class="emp">${esc(p.empresa)}</div>` : ''}</div>
+        <div class="det" title="${new Date(p.ultimo).toLocaleString('pt-BR')}">${e === 'off' ? '<b>sem contato há ' + ha(p.ultimo) + '</b>' : 'há ' + ha(p.ultimo)}</div></div>
+      <div class="det">👤 ${esc(p.usuario || 'ninguém conectado')}</div>
+      <ul class="lst">${ruins.length ? ruins.map(i => `<li>${ICO[i.status]} ${esc(i.item)}: ${esc(i.valor)}</li>`).join('') : '<li>✅ Tudo certo</li>'}</ul>
+      <div class="tudo">
+        <table>${p.itens.map(i => `<tr><td class="st">${ICO[i.status] || ''}</td><td>${esc(i.item)}</td><td>${esc(i.valor)}</td></tr>`).join('')}</table>
+        <div class="det" style="margin-top:6px">${p.programas_qtd} programas instalados</div>
+        ${evs.length ? '<div style="margin-top:6px"><b>Mudanças recentes</b>' + evs.map(l => `<div class="det">${new Date(l.em).toLocaleString('pt-BR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'})} · ${esc(l.texto)} ${l.quem ? '<span class="quem">por ' + esc(l.quem) + '</span>' : ''}</div>`).join('') + '</div>' : ''}
+        <div class="btns">
+          ${p.remoto ? `<a class="btn rem" href="${esc(p.remoto)}" target="_blank" rel="noopener">🖱️ Acesso remoto</a>` : ''}
+          ${dados.admin ? `<button class="esq" data-esquecer="${esc(p.id)}" title="Para PC que foi formatado ou saiu da empresa">esquecer PC</button>` : ''}
+        </div>
+      </div></div>`;
+  }).join('');
+  const log = (dados.log || []).filter(l => (!emp || l.empresa === emp)).slice(0, 60);
+  $('log').innerHTML = log.length ? log.map(l => `<div class="${l.grave ? 'g' : ''}">${new Date(l.em).toLocaleString('pt-BR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'})} · <b>${esc(l.pc)}</b>${dados.admin ? ' (' + esc(l.empresa) + ')' : ''} · ${esc(l.texto)} ${l.quem ? '<span class="quem">por ' + esc(l.quem) + '</span>' : ''}</div>`).join('') : '<div>Nada por enquanto.</div>';
+}
+
+async function carregar() {
+  try {
+    const r = await fetch(`${BASE}?acao=dados&chave=${encodeURIComponent(CHAVE)}`, { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status === 401 ? 'Chave inválida: confira o link do painel.' : r.status === 403 ? '⛔ Monitoramento suspenso por pendência na mensalidade. Fale com a Cajubyte.' : r.status === 429 ? 'Muitas tentativas erradas. Espere 15 minutos.' : 'Erro ' + r.status);
+    dados = await r.json(); $('erro').style.display = 'none';
+    $('titulo').textContent = dados.admin ? '· todos os clientes' : '· ' + (dados.empresa || '');
+    if (dados.admin) {
+      const emps = [...new Set((dados.pcs || []).map(p => p.empresa))].sort(), atual = $('filtroEmp').value;
+      $('filtroEmp').innerHTML = '<option value="">todas as empresas</option>' + emps.map(e => `<option ${e === atual ? 'selected' : ''}>${esc(e)}</option>`).join('');
+      $('filtroEmp').style.display = '';
+    }
+    render();
+  } catch (e) { $('erro').textContent = '⚠️ ' + e.message; $('erro').style.display = 'block'; }
+}
+document.addEventListener('click', async (ev) => {
+  const esq = ev.target.closest('[data-esquecer]');
+  if (esq) {
+    ev.stopPropagation(); esq.disabled = true;
+    await fetch(ACAO, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chave: CHAVE, acao: 'esquecer', pc_id: esq.dataset.esquecer }) }).catch(() => {});
+    return carregar();
+  }
+  if (ev.target.closest('a,button')) return;
+  const st = ev.target.closest('.stat'); if (st) { filtro = filtro === st.dataset.f ? '' : st.dataset.f; return render(); }
+  const c = ev.target.closest('.pc'); if (c) { abertos.has(c.dataset.id) ? abertos.delete(c.dataset.id) : abertos.add(c.dataset.id); render(); }
+});
+$('filtroEmp').onchange = render; $('busca').oninput = render;
+carregar(); setInterval(carregar, 60000);
+</script>
+</body>
+</html>

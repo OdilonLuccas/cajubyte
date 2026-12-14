@@ -1,0 +1,656 @@
+{
+  "id": "eSFiaCbAXgM9Fx4Q",
+  "name": "Cajubyte – Agenda: confirmação e lembrete (MODELO)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 📅 Agenda: confirmação em 2 etapas + lembrete\n**10h** (véspera): pergunta ao cliente *1 confirmo / 2 remarcar / 3 cancelar*.\n**18h**: lembrete conforme a escolha (e último aviso para quem não respondeu).\n**20h**: quem não respondeu tem o horário **cancelado** e recebe convite para remarcar.\nAs respostas chegam pelo **Atendente** (ele chama 'Resposta do cliente') e a **planilha é atualizada** sozinha.\nHorários e textos: ⚙️ CONFIG. Planilha modelo: `modelos/agenda-modelo.csv`.\nCredenciais: **Google Cajubyte** (3 nós de planilha) e **WAHA API**.\nNo atendente: `agenda_url` = URL de produção de 'Resposta do cliente' e `agenda_chave` = `chave` daqui.",
+        "width": 620,
+        "height": 330,
+        "color": 5
+      },
+      "id": "7893e1d7-5b41-467a-ab64-807b6b0a1c76",
+      "name": "Nota 8704",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/15 * * * *"
+            }
+          ]
+        }
+      },
+      "id": "4bafdc7c-a2d5-4aed-ad00-02ed007fd1f6",
+      "name": "A cada 15 min",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cajubyte-agenda-resposta",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "04fc5be3-9f37-4cb3-8d8f-61fb97a3b68c",
+      "name": "Resposta do cliente",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        420
+      ],
+      "webhookId": "da05ed3d-cf6b-4d55-bcac-0ca365deccae"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ====== PREENCHA AQUI ======\nreturn [{ json: {\n  empresa: 'Café Exemplo',\n  waha_url: 'http://waha:3000', waha_sessao: 'default',\n  whatsapp_dono: '5579999999999@c.us',      // recebe: remarcações, cancelamentos e o resumo do dia\n  planilha_id: 'COLE_AQUI_O_ID_DA_PLANILHA', // trecho entre /d/ e /edit no link\n  aba: 'Agenda',  // colunas: data (dd/mm/aaaa) | hora | nome | whatsapp | servico | status\n                  // o robô cria sozinho as colunas: perguntado_em | respondido_em | lembrete_em | obs\n  chave: 'TROQUE-ESTA-CHAVE',  // senha entre o atendente e a agenda: a MESMA em agenda_chave no ⚙️ CONFIG do atendente (mín. 16 letras/números)\n  // ---- HORÁRIOS (pode usar meia hora: 18.5 = 18h30) ----\n  dias_antes: 1,       // com quantos dias de antecedência pedir a confirmação (1 = na véspera)\n  hora_pergunta: 10,   // ETAPA 1: pergunta \"confirmar, remarcar ou cancelar?\"\n  hora_lembrete: 18,   // ETAPA 3: lembrete conforme a escolha (ex.: 18 ou 20)\n  hora_prazo: 20,      // ETAPA 2: quem não respondeu até aqui tem o horário CANCELADO (e recebe convite para remarcar)\n  somente_numeros: [], // MODO TESTE: ex. ['5579999998888'] => só fala com esses números. Vazio [] = todos da planilha\n  avisar_dono: { confirmou: false, remarcar: true, cancelou: true, sem_resposta: true, resumo: true },\n  // ---- VISUAL DAS MENSAGENS (deixe '' para não mostrar a linha) ----\n  assistente: 'a assistente digital',   // \"Sou {assistente} da Café Exemplo\". '' = não se apresenta\n  endereco: 'Rua Exemplo, 123 – Centro – Aracaju/SE',\n  telefone: '(79) 99999-9999',\n  orientacoes: 'Pedimos que chegue com *10 minutos de antecedência*.',   // dicas: estacionamento, documento, preparo...\n  rodape: 'Café Exemplo • atendimento com carinho 💛',\n  // ---- TEXTOS. Pode usar: {nome} {nome_completo} {data} {hora} {servico} {empresa} {quando} {prazo}\n  //      e os blocos prontos: {apresentacao} {linha_servico} {bloco_local} {bloco_orientacoes} {opcoes} {rodape}\n  textos: {\n    pergunta: '*[{empresa}] Confirmação de horário*\\n\\nOlá, {nome}! 😊\\n{apresentacao}Seu horário está chegando:\\n\\n📅 *Data:* {quando}, {data}\\n🕒 *Horário:* {hora}{linha_servico}\\n{bloco_local}{bloco_orientacoes}\\nPor favor, confirme respondendo com o *número*:\\n\\n{opcoes}\\n\\n_Se não tivermos resposta até as {prazo}, o horário será liberado._\\n\\n_{rodape}_',\n    ultimo_aviso: '*[{empresa}] Falta só você confirmar* 🙏\\n\\n{nome}, ainda não recebemos sua resposta sobre:\\n\\n📅 *Data:* {quando}, {data}\\n🕒 *Horário:* {hora}{linha_servico}\\n\\nResponda com o *número*:\\n\\n{opcoes}\\n\\n⚠️ *Importante:* sem resposta até as *{prazo}*, o horário será liberado para outra pessoa.',\n    sem_resposta: '*[{empresa}] Horário liberado*\\n\\nOi, {nome}. Como não tivemos sua confirmação, liberamos o horário de {quando} ({data}) às {hora}. 😕\\n\\nSe quiser remarcar, é só responder *2*.',\n    resp_confirmado: '✅ *Presença confirmada!*\\n\\nObrigado, {nome}! Te esperamos:\\n\\n📅 *Data:* {quando}, {data}\\n🕒 *Horário:* {hora}{linha_servico}\\n{bloco_local}{bloco_orientacoes}\\nQualquer imprevisto, é só avisar por aqui. 💙',\n    resp_remarcar: '🔁 *Pedido de remarcação recebido*\\n\\nCombinado, {nome}! Alguém da nossa equipe vai falar com você *por aqui* para escolher o novo horário. 😉',\n    resp_cancelado: '❌ *Horário cancelado*\\n\\nTudo bem, {nome}. Cancelamos seu horário de {quando} ({data}) às {hora}.\\n\\nQuando quiser marcar de novo, é só chamar aqui. 😉',\n    resp_remarcar_depois: '🔁 *Pedido de remarcação recebido*\\n\\nCerto, {nome}! Como o horário já tinha sido liberado, a equipe vai falar com você por aqui para combinar um novo. 😉',\n    lembrete_confirmado: '*[{empresa}] Lembrete do seu horário* ⏰\\n\\nOlá, {nome}! Passando para lembrar:\\n\\n📅 *Data:* {quando}, {data}\\n🕒 *Horário:* {hora}{linha_servico}\\n{bloco_local}{bloco_orientacoes}\\nSe surgir algum imprevisto, avise por aqui. Até lá! 💙\\n\\n_{rodape}_',\n    lembrete_remarcar: '🔁 Oi, {nome}! Ainda vamos combinar seu novo horário – a equipe fala com você em breve. 😉',\n    lembrete_cancelado: '',  // vazio = não manda nada para quem cancelou\n  },\n}}];"
+      },
+      "id": "5e2affad-6745-4840-8dd4-c17630baed7d",
+      "name": "⚙️ CONFIG",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ---- ajudantes (iguais nos nós da agenda; não precisa mexer) ----\nconst _sem = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();\nconst _dig = s => String(s ?? '').replace(/\\D/g, '');\nconst _sp = ms => new Date(new Date(ms).toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));\nconst _diaNum = d => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();\nconst _dataNum = s => { s = String(s ?? '').trim();   // 10/12/2026, 10/12/26, 2026-12-10 -> 20261210 (0 = inválida)\n  let m = s.match(/^(\\d{1,2})[\\/.\\-](\\d{1,2})[\\/.\\-](\\d{2,4})/); if (m) { let a = +m[3]; if (a < 100) a += 2000; return a * 10000 + +m[2] * 100 + +m[1]; }\n  m = s.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/); return m ? +m[1] * 10000 + +m[2] * 100 + +m[3] : 0; };\nconst _numData = n => `${String(n % 100).padStart(2, '0')}/${String(Math.floor(n / 100) % 100).padStart(2, '0')}/${Math.floor(n / 10000)}`;\nconst _hora = s => { const m = String(s ?? '').match(/(\\d{1,2})\\s*[:hH]\\s*(\\d{2})?/); return m ? `${m[1].padStart(2, '0')}:${m[2] || '00'}` : String(s ?? '').trim(); };\nconst _hTxt = h => { h = Number(h); const hh = Math.floor(h), mm = Math.round((h - hh) * 60); return mm ? `${hh}h${String(mm).padStart(2, '0')}` : `${hh}h`; };\nconst _encher = (modelo, v) => String(modelo || '').replace(/\\{(\\w+)\\}/g, (x, k) => v[k] ?? x);\nconst _numero = s => { const f = _dig(s); return f.length < 10 ? '' : (f.startsWith('55') && f.length >= 12 ? f : '55' + f); };\nconst _status = s => { const t = _sem(s);   // texto livre da planilha -> situação\n  if (!t || ['agendado', 'pendente', 'novo', 'marcado'].includes(t)) return 'novo';\n  if (t.includes('sem resposta')) return 'sem_resposta'; if (t.startsWith('aguard')) return 'aguardando';\n  if (t.startsWith('confirm')) return 'confirmado'; if (t.startsWith('remarc') || t.startsWith('reagend')) return 'remarcar';\n  if (t.startsWith('cancel') || t.startsWith('desmarc')) return 'cancelado'; if (t.startsWith('erro')) return 'erro';\n  return 'outro'; };   // atendido, faltou, concluído...: o robô não mexe\nconst _quando = (alvo, hoje) => { const dd = Math.round((Date.UTC(Math.floor(alvo / 1e4), Math.floor(alvo / 100) % 100 - 1, alvo % 100) - Date.UTC(Math.floor(hoje / 1e4), Math.floor(hoje / 100) % 100 - 1, hoje % 100)) / 864e5);\n  return dd === 0 ? 'hoje' : dd === 1 ? 'amanhã' : `no dia ${_numData(alvo).slice(0, 5)}`; };\nconst _vars = (r, cfg, hojeN) => { const dn = _dataNum(r.data); const nc = String(r.nome || '').trim();\n  return { nome: nc.split(/\\s+/)[0] || 'tudo bem', nome_completo: nc, data: _numData(dn), hora: _hora(r.hora), servico: String(r.servico || '').trim(),\n           servico_tr: String(r.servico || '').trim() ? ' – ' + String(r.servico).trim() : '',\n           linha_servico: String(r.servico || '').trim() ? '\\n💼 *Serviço:* ' + String(r.servico).trim() : '',\n           apresentacao: cfg.assistente ? `Sou ${cfg.assistente} da *${cfg.empresa}*.\\n` : '',\n           bloco_local: (cfg.endereco || cfg.telefone) ? `\\n📍 *Local do atendimento*\\n${cfg.empresa}${cfg.endereco ? '\\n' + cfg.endereco : ''}${cfg.telefone ? '\\n📞 ' + cfg.telefone : ''}\\n` : '',\n           bloco_orientacoes: cfg.orientacoes ? `\\n${cfg.orientacoes}\\n` : '',\n           rodape: cfg.rodape || cfg.empresa,\n           opcoes: '*1* – ✅ *_Confirmar presença_*\\n*2* – 🔁 *_Remarcar_*\\n*3* – ❌ *_Cancelar_*',\n           empresa: cfg.empresa, quando: _quando(dn, hojeN), prazo: _hTxt(cfg.hora_prazo) }; };\n\n// Só trabalha perto dos horários do ⚙️ CONFIG (economiza leituras da planilha).\nif ($('Resposta do cliente').isExecuted) return [];       // esta execução veio do atendente\nconst cfg = $('⚙️ CONFIG').first().json;\nconst gat = $('A cada 15 min').first().json || {};\nconst agora = (gat.body && gat.body.agora) ? Date.parse(gat.body.agora) : Date.now();   // 'agora' só existe na homologação\nconst d = _sp(agora); const h = d.getHours() + d.getMinutes() / 60;\nconst ini = Number(cfg.hora_pergunta), fim = Math.max(Number(cfg.hora_prazo), Number(cfg.hora_lembrete)) + 1;\nif (!(h >= ini && h < fim)) return [];\nif (!cfg.planilha_id || String(cfg.planilha_id).startsWith('COLE_AQUI')) throw new Error('Preencha planilha_id no ⚙️ CONFIG');\nreturn [{ json: { agora, esquecer: !!(gat.body && gat.body.esquecer) } }];   // 'esquecer' só existe na homologação"
+      },
+      "id": "e6407697-bdd0-4be0-a019-ef93b9ac8288",
+      "name": "Na janela?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('⚙️ CONFIG').first().json.waha_url }}/api/sessions/{{ $('⚙️ CONFIG').first().json.waha_sessao }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "17199655-07cc-4510-8a3e-24e7e88b3531",
+      "name": "Quem sou eu",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('⚙️ CONFIG').first().json.planilha_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('⚙️ CONFIG').first().json.aba }}"
+        },
+        "options": {}
+      },
+      "id": "9c4d9a39-2a4d-4581-9597-c27200a9ae35",
+      "name": "Ler planilha",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ---- ajudantes (iguais nos nós da agenda; não precisa mexer) ----\nconst _sem = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();\nconst _dig = s => String(s ?? '').replace(/\\D/g, '');\nconst _sp = ms => new Date(new Date(ms).toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));\nconst _diaNum = d => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();\nconst _dataNum = s => { s = String(s ?? '').trim();   // 10/12/2026, 10/12/26, 2026-12-10 -> 20261210 (0 = inválida)\n  let m = s.match(/^(\\d{1,2})[\\/.\\-](\\d{1,2})[\\/.\\-](\\d{2,4})/); if (m) { let a = +m[3]; if (a < 100) a += 2000; return a * 10000 + +m[2] * 100 + +m[1]; }\n  m = s.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/); return m ? +m[1] * 10000 + +m[2] * 100 + +m[3] : 0; };\nconst _numData = n => `${String(n % 100).padStart(2, '0')}/${String(Math.floor(n / 100) % 100).padStart(2, '0')}/${Math.floor(n / 10000)}`;\nconst _hora = s => { const m = String(s ?? '').match(/(\\d{1,2})\\s*[:hH]\\s*(\\d{2})?/); return m ? `${m[1].padStart(2, '0')}:${m[2] || '00'}` : String(s ?? '').trim(); };\nconst _hTxt = h => { h = Number(h); const hh = Math.floor(h), mm = Math.round((h - hh) * 60); return mm ? `${hh}h${String(mm).padStart(2, '0')}` : `${hh}h`; };\nconst _encher = (modelo, v) => String(modelo || '').replace(/\\{(\\w+)\\}/g, (x, k) => v[k] ?? x);\nconst _numero = s => { const f = _dig(s); return f.length < 10 ? '' : (f.startsWith('55') && f.length >= 12 ? f : '55' + f); };\nconst _status = s => { const t = _sem(s);   // texto livre da planilha -> situação\n  if (!t || ['agendado', 'pendente', 'novo', 'marcado'].includes(t)) return 'novo';\n  if (t.includes('sem resposta')) return 'sem_resposta'; if (t.startsWith('aguard')) return 'aguardando';\n  if (t.startsWith('confirm')) return 'confirmado'; if (t.startsWith('remarc') || t.startsWith('reagend')) return 'remarcar';\n  if (t.startsWith('cancel') || t.startsWith('desmarc')) return 'cancelado'; if (t.startsWith('erro')) return 'erro';\n  return 'outro'; };   // atendido, faltou, concluído...: o robô não mexe\nconst _quando = (alvo, hoje) => { const dd = Math.round((Date.UTC(Math.floor(alvo / 1e4), Math.floor(alvo / 100) % 100 - 1, alvo % 100) - Date.UTC(Math.floor(hoje / 1e4), Math.floor(hoje / 100) % 100 - 1, hoje % 100)) / 864e5);\n  return dd === 0 ? 'hoje' : dd === 1 ? 'amanhã' : `no dia ${_numData(alvo).slice(0, 5)}`; };\nconst _vars = (r, cfg, hojeN) => { const dn = _dataNum(r.data); const nc = String(r.nome || '').trim();\n  return { nome: nc.split(/\\s+/)[0] || 'tudo bem', nome_completo: nc, data: _numData(dn), hora: _hora(r.hora), servico: String(r.servico || '').trim(),\n           servico_tr: String(r.servico || '').trim() ? ' – ' + String(r.servico).trim() : '',\n           linha_servico: String(r.servico || '').trim() ? '\\n💼 *Serviço:* ' + String(r.servico).trim() : '',\n           apresentacao: cfg.assistente ? `Sou ${cfg.assistente} da *${cfg.empresa}*.\\n` : '',\n           bloco_local: (cfg.endereco || cfg.telefone) ? `\\n📍 *Local do atendimento*\\n${cfg.empresa}${cfg.endereco ? '\\n' + cfg.endereco : ''}${cfg.telefone ? '\\n📞 ' + cfg.telefone : ''}\\n` : '',\n           bloco_orientacoes: cfg.orientacoes ? `\\n${cfg.orientacoes}\\n` : '',\n           rodape: cfg.rodape || cfg.empresa,\n           opcoes: '*1* – ✅ *_Confirmar presença_*\\n*2* – 🔁 *_Remarcar_*\\n*3* – ❌ *_Cancelar_*',\n           empresa: cfg.empresa, quando: _quando(dn, hojeN), prazo: _hTxt(cfg.hora_prazo) }; };\n\n// Decide, linha por linha, o que fazer AGORA. Não precisa mexer aqui (horários e textos ficam no ⚙️ CONFIG).\nconst cfg = $('⚙️ CONFIG').first().json; const T = cfg.textos || {};\nconst agora = $('Na janela?').first().json.agora;\nconst d = _sp(agora); const h = d.getHours() + d.getMinutes() / 60; const hojeN = _diaNum(d);\nconst a = new Date(d); a.setDate(a.getDate() + Number(cfg.dias_antes ?? 1)); const alvoN = _diaNum(a);\nconst st = $getWorkflowStaticData('global'); st.feito = st.feito || {};\nif ($('Na janela?').first().json.esquecer) st.feito = {};   // só na homologação: começa o teste do zero\nfor (const k of Object.keys(st.feito)) if (Math.abs(agora - st.feito[k]) > 5 * 864e5) delete st.feito[k];   // memória de 5 dias\nconst teste = (cfg.somente_numeros || []).map(_dig).filter(n => n.length >= 8).map(n => n.slice(-8));\nconst HP = Number(cfg.hora_pergunta), HL = Number(cfg.hora_lembrete), HZ = Number(cfg.hora_prazo);\n\nconst acoes = [], pend = {}, perguntados = [], liberados = [];\nconst resumo = { confirmado: [], remarcar: [], cancelado: [], aguardando: [], sem_resposta: [], erro: [], novo: [] };\nfor (const it of $input.all()) {\n  const r = it.json; const dn = _dataNum(r.data); const num = _numero(r.whatsapp);\n  if (!dn || !num || !r.row_number) continue;\n  const f8 = num.slice(-8);\n  if (teste.length && !teste.includes(f8)) continue;            // modo teste: ignora os outros números\n  let s = _status(r.status);\n  const v = _vars(r, cfg, hojeN); const key = `${dn}|${v.hora}|${f8}`;\n  const base = { row_number: r.row_number, key, numero: num, v };\n  const msg = tipo => acoes.push({ ...base, tipo, texto: _encher(T[tipo], v) });\n  if (dn === alvoN) {\n    if (s === 'novo' && h >= HP && h < HZ && !st.feito['p|' + key]) {\n      msg('pergunta'); s = 'aguardando'; perguntados.push(v);\n    } else if (s === 'aguardando' && h >= HZ && !st.feito['c|' + key] && (st.feito['p|' + key] || String(r.perguntado_em || '').trim())) {\n      msg('sem_resposta'); s = 'sem_resposta'; liberados.push(v);\n    } else if (s === 'aguardando' && h >= HL && h < HZ && T.ultimo_aviso && !st.feito['u|' + key] && agora - (st.feito['p|' + key] || 0) > 3600e3) {\n      msg('ultimo_aviso');\n    } else if (['confirmado', 'remarcar', 'cancelado'].includes(s) && h >= HL && T['lembrete_' + s]\n               && !st.feito['l|' + key] && !String(r.lembrete_em || '').trim()) {\n      acoes.push({ ...base, tipo: 'lembrete', texto: _encher(T['lembrete_' + s], v) });\n    }\n    if (resumo[s]) resumo[s].push(v);\n  }\n  // índice rápido para o atendente: quem pode estar respondendo à agenda (aguardando ou liberado sem resposta)\n  if ((s === 'aguardando' || s === 'sem_resposta') && dn >= hojeN) pend[f8] = Math.max(pend[f8] || 0, dn);\n}\nst.pend = pend; st.indice_em = agora;\n\nconst ad = cfg.avisar_dono || {}; const lista = arr => arr.map(v => `• ${v.hora} – ${v.nome_completo}${v.servico ? ' (' + v.servico + ')' : ''}`).join('\\n');\nconst dono = texto => acoes.push({ tipo: 'dono', chat: cfg.whatsapp_dono, texto, key: '', v: {} });\nconst quando = _quando(alvoN, hojeN);\nif (perguntados.length && ad.resumo) dono(`📅 Agenda de ${quando} (${_numData(alvoN)}): pedi confirmação a ${perguntados.length} cliente(s).\\n${lista(perguntados)}`);\nif (liberados.length && ad.sem_resposta) dono(`⌛ Sem resposta até as ${_hTxt(HZ)} – horários LIBERADOS (${_numData(alvoN)}):\\n${lista(liberados)}`);\nif (h >= HL && ad.resumo && !st.feito['r|' + alvoN] && Object.values(resumo).some(x => x.length)) {\n  st.feito['r|' + alvoN] = agora;\n  const partes = [['✅ Confirmados', resumo.confirmado], ['🔁 Remarcar (falar com o cliente)', resumo.remarcar], ['❌ Cancelados', resumo.cancelado],\n                  ['⏳ Ainda sem resposta (prazo ' + _hTxt(HZ) + ')', resumo.aguardando], ['⌛ Liberados sem resposta', resumo.sem_resposta],\n                  ['⚠️ Mensagem não enviada (ver coluna obs)', resumo.erro], ['❔ Sem pergunta (status vazio)', resumo.novo]]\n    .filter(p => p[1].length).map(p => `*${p[0]}:* ${p[1].length}\\n${lista(p[1])}`);\n  dono(`📋 Resumo da agenda de ${quando} (${_numData(alvoN)}):\\n\\n${partes.join('\\n\\n')}`);\n}\nreturn acoes.map(j => ({ json: j }));"
+      },
+      "id": "133418d7-9b67-4a71-9640-f7b5f4ec73fb",
+      "name": "Decidir etapas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('⚙️ CONFIG').first().json.waha_url }}/api/contacts/check-exists",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "phone",
+              "value": "={{ $json.numero || String($json.chat || '').replace(/\\D/g, '') }}"
+            },
+            {
+              "name": "session",
+              "value": "={{ $('⚙️ CONFIG').first().json.waha_sessao }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "ae17714f-4210-4cf2-9b81-d3ff7d99ebbf",
+      "name": "Conferir número",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Escolhe o endereço certo no WhatsApp de cada pessoa. Não precisa mexer aqui.\nconst _dig = s => String(s ?? '').replace(/\\D/g, '');\nconst me = $('Quem sou eu').first().json.me || {};\nconst conf = $input.all();\nreturn $('Decidir etapas').all().map((a, i) => {\n  const j = a.json; const c = (conf[i] || {}).json || {};\n  const semWhats = !j.chat && c.numberExists === false;\n  let chat = j.chat || (semWhats ? '' : (c.chatId || j.numero + '@c.us'));\n  if (chat && me.lid && _dig(chat) === _dig(me.id)) chat = me.lid;   // para o PRÓPRIO número o WhatsApp exige o código @lid\n  return { json: { ...j, chat, sem_whatsapp: semWhats } };\n});"
+      },
+      "id": "75e3a479-8715-4397-b2a7-922badd452c1",
+      "name": "Montar envio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('⚙️ CONFIG').first().json.waha_url }}/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: $('⚙️ CONFIG').first().json.waha_sessao, chatId: $json.chat, text: $json.texto }) }}",
+        "options": {}
+      },
+      "id": "4e43994e-d374-4807-a79f-3dd62a95f75c",
+      "name": "Enviar WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Anota na planilha o que foi feito (e lembra, para nunca mandar duas vezes). Não precisa mexer aqui.\nconst st = $getWorkflowStaticData('global'); st.feito = st.feito || {};\nconst agora = $('Na janela?').first().json.agora;\nconst d = new Date(new Date(agora).toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));\nconst p2 = n => String(n).padStart(2, '0');\nconst carimbo = `${p2(d.getDate())}/${p2(d.getMonth() + 1)} ${p2(d.getHours())}:${p2(d.getMinutes())}`;\nconst env = $input.all(); const out = [];\nconst letra = { pergunta: 'p', sem_resposta: 'c', ultimo_aviso: 'u', lembrete: 'l' };\n$('Montar envio').all().forEach((a, i) => {\n  const j = a.json; if (j.tipo === 'dono') return;\n  const e = (env[i] || {}).json || {}; const ok = !j.sem_whatsapp && !!j.chat && !e.error;\n  st.feito[letra[j.tipo] + '|' + j.key] = agora;\n  const falha = j.sem_whatsapp ? 'número sem WhatsApp' : `falha ao enviar ${carimbo}`;\n  const row = { row_number: j.row_number };\n  if (j.tipo === 'pergunta') Object.assign(row, ok ? { status: 'aguardando resposta', perguntado_em: carimbo, respondido_em: '', lembrete_em: '', obs: '' }\n                                                  : { status: 'erro no envio', obs: falha });\n  if (j.tipo === 'sem_resposta') Object.assign(row, { status: 'cancelado sem resposta', obs: ok ? `liberado ${carimbo}` : `liberado ${carimbo} (aviso: ${falha})` });\n  if (j.tipo === 'ultimo_aviso') Object.assign(row, { obs: ok ? `último aviso ${carimbo}` : `último aviso: ${falha}` });\n  if (j.tipo === 'lembrete') Object.assign(row, { lembrete_em: ok ? carimbo : falha });\n  out.push({ json: row });\n});\nreturn out;"
+      },
+      "id": "38f77834-72b3-4e32-beb5-b9bd7a83ee55",
+      "name": "Registrar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('⚙️ CONFIG').first().json.planilha_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('⚙️ CONFIG').first().json.aba }}"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "row_number"
+          ],
+          "schema": []
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "handlingExtraData": "insertInNewColumn"
+        }
+      },
+      "id": "4b0f86a5-227e-4e68-a12c-c09e8f48e5e6",
+      "name": "Atualizar planilha",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2200,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ---- ajudantes (iguais nos nós da agenda; não precisa mexer) ----\nconst _sem = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();\nconst _dig = s => String(s ?? '').replace(/\\D/g, '');\nconst _sp = ms => new Date(new Date(ms).toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));\nconst _diaNum = d => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();\nconst _dataNum = s => { s = String(s ?? '').trim();   // 10/12/2026, 10/12/26, 2026-12-10 -> 20261210 (0 = inválida)\n  let m = s.match(/^(\\d{1,2})[\\/.\\-](\\d{1,2})[\\/.\\-](\\d{2,4})/); if (m) { let a = +m[3]; if (a < 100) a += 2000; return a * 10000 + +m[2] * 100 + +m[1]; }\n  m = s.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/); return m ? +m[1] * 10000 + +m[2] * 100 + +m[3] : 0; };\nconst _numData = n => `${String(n % 100).padStart(2, '0')}/${String(Math.floor(n / 100) % 100).padStart(2, '0')}/${Math.floor(n / 10000)}`;\nconst _hora = s => { const m = String(s ?? '').match(/(\\d{1,2})\\s*[:hH]\\s*(\\d{2})?/); return m ? `${m[1].padStart(2, '0')}:${m[2] || '00'}` : String(s ?? '').trim(); };\nconst _hTxt = h => { h = Number(h); const hh = Math.floor(h), mm = Math.round((h - hh) * 60); return mm ? `${hh}h${String(mm).padStart(2, '0')}` : `${hh}h`; };\nconst _encher = (modelo, v) => String(modelo || '').replace(/\\{(\\w+)\\}/g, (x, k) => v[k] ?? x);\nconst _numero = s => { const f = _dig(s); return f.length < 10 ? '' : (f.startsWith('55') && f.length >= 12 ? f : '55' + f); };\nconst _status = s => { const t = _sem(s);   // texto livre da planilha -> situação\n  if (!t || ['agendado', 'pendente', 'novo', 'marcado'].includes(t)) return 'novo';\n  if (t.includes('sem resposta')) return 'sem_resposta'; if (t.startsWith('aguard')) return 'aguardando';\n  if (t.startsWith('confirm')) return 'confirmado'; if (t.startsWith('remarc') || t.startsWith('reagend')) return 'remarcar';\n  if (t.startsWith('cancel') || t.startsWith('desmarc')) return 'cancelado'; if (t.startsWith('erro')) return 'erro';\n  return 'outro'; };   // atendido, faltou, concluído...: o robô não mexe\nconst _quando = (alvo, hoje) => { const dd = Math.round((Date.UTC(Math.floor(alvo / 1e4), Math.floor(alvo / 100) % 100 - 1, alvo % 100) - Date.UTC(Math.floor(hoje / 1e4), Math.floor(hoje / 100) % 100 - 1, hoje % 100)) / 864e5);\n  return dd === 0 ? 'hoje' : dd === 1 ? 'amanhã' : `no dia ${_numData(alvo).slice(0, 5)}`; };\nconst _vars = (r, cfg, hojeN) => { const dn = _dataNum(r.data); const nc = String(r.nome || '').trim();\n  return { nome: nc.split(/\\s+/)[0] || 'tudo bem', nome_completo: nc, data: _numData(dn), hora: _hora(r.hora), servico: String(r.servico || '').trim(),\n           servico_tr: String(r.servico || '').trim() ? ' – ' + String(r.servico).trim() : '',\n           linha_servico: String(r.servico || '').trim() ? '\\n💼 *Serviço:* ' + String(r.servico).trim() : '',\n           apresentacao: cfg.assistente ? `Sou ${cfg.assistente} da *${cfg.empresa}*.\\n` : '',\n           bloco_local: (cfg.endereco || cfg.telefone) ? `\\n📍 *Local do atendimento*\\n${cfg.empresa}${cfg.endereco ? '\\n' + cfg.endereco : ''}${cfg.telefone ? '\\n📞 ' + cfg.telefone : ''}\\n` : '',\n           bloco_orientacoes: cfg.orientacoes ? `\\n${cfg.orientacoes}\\n` : '',\n           rodape: cfg.rodape || cfg.empresa,\n           opcoes: '*1* – ✅ *_Confirmar presença_*\\n*2* – 🔁 *_Remarcar_*\\n*3* – ❌ *_Cancelar_*',\n           empresa: cfg.empresa, quando: _quando(dn, hojeN), prazo: _hTxt(cfg.hora_prazo) }; };\n\n// Chegou uma mensagem pelo atendente: é resposta a um pedido de confirmação? (rápido: não lê a planilha à toa)\nif (!$('Resposta do cliente').isExecuted) return [];       // esta execução é a rotina de 15 em 15 min\nconst cfg = $('⚙️ CONFIG').first().json;\nconst b = $('Resposta do cliente').first().json.body || {};\nconst nao = motivo => [{ json: { tratar: false, motivo } }];\nconst chave = String(cfg.chave || '');\nif (chave.length < 16 || chave.startsWith('TROQUE') || String(b.chave || '') !== chave) return nao('chave');\nconst fone = _dig(b.fone); const f8 = fone.slice(-8);\nif (f8.length < 8) return nao('numero');\nconst teste = (cfg.somente_numeros || []).map(_dig).filter(n => n.length >= 8).map(n => n.slice(-8));\nif (teste.length && !teste.includes(f8)) return nao('modo teste');\nconst t = _sem(b.texto).replace(/[*_.!,;:)(-]+/g, ' ').trim();\nconst p1 = t.split(/\\s+/)[0] || '';\nlet escolha = '';\nif (['1', 'sim', 'confirmo', 'confirmar', 'confirmado', 'confirma', 'ok'].includes(p1) || /^(pode confirmar|vou sim|estarei)/.test(t)) escolha = 'confirmar';\nelse if (['2', 'remarcar', 'remarca', 'remarco', 'reagendar', 'reagenda', 'mudar', 'trocar'].includes(p1)) escolha = 'remarcar';\nelse if (['3', 'cancelar', 'cancela', 'cancelo', 'cancelado', 'desmarcar', 'desmarca'].includes(p1) || /^nao (vou|posso|poderei|consigo)/.test(t)) escolha = 'cancelar';\nif (!escolha) return nao('texto');\nconst st = $getWorkflowStaticData('global');\nconst hojeN = _diaNum(_sp(Date.now()));\nif (st.indice_em && !((st.pend || {})[f8] >= hojeN)) return nao('sem pedido');   // ninguém com esse número aguardando\nreturn [{ json: { tratar: true, escolha, f8, fone, chat: b.chat || '' } }];"
+      },
+      "id": "ae4aecfa-db1a-45ff-b375-4de846fd62de",
+      "name": "É resposta da agenda?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.tratar }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a9320297-0ac0-4dc2-9039-beb82496a51e",
+      "name": "Tratar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        660,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('⚙️ CONFIG').first().json.planilha_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('⚙️ CONFIG').first().json.aba }}"
+        },
+        "options": {}
+      },
+      "id": "f3b2a847-989c-4e33-8415-33423ac54c2e",
+      "name": "Ler planilha (resposta)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        340
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ---- ajudantes (iguais nos nós da agenda; não precisa mexer) ----\nconst _sem = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();\nconst _dig = s => String(s ?? '').replace(/\\D/g, '');\nconst _sp = ms => new Date(new Date(ms).toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));\nconst _diaNum = d => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();\nconst _dataNum = s => { s = String(s ?? '').trim();   // 10/12/2026, 10/12/26, 2026-12-10 -> 20261210 (0 = inválida)\n  let m = s.match(/^(\\d{1,2})[\\/.\\-](\\d{1,2})[\\/.\\-](\\d{2,4})/); if (m) { let a = +m[3]; if (a < 100) a += 2000; return a * 10000 + +m[2] * 100 + +m[1]; }\n  m = s.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/); return m ? +m[1] * 10000 + +m[2] * 100 + +m[3] : 0; };\nconst _numData = n => `${String(n % 100).padStart(2, '0')}/${String(Math.floor(n / 100) % 100).padStart(2, '0')}/${Math.floor(n / 10000)}`;\nconst _hora = s => { const m = String(s ?? '').match(/(\\d{1,2})\\s*[:hH]\\s*(\\d{2})?/); return m ? `${m[1].padStart(2, '0')}:${m[2] || '00'}` : String(s ?? '').trim(); };\nconst _hTxt = h => { h = Number(h); const hh = Math.floor(h), mm = Math.round((h - hh) * 60); return mm ? `${hh}h${String(mm).padStart(2, '0')}` : `${hh}h`; };\nconst _encher = (modelo, v) => String(modelo || '').replace(/\\{(\\w+)\\}/g, (x, k) => v[k] ?? x);\nconst _numero = s => { const f = _dig(s); return f.length < 10 ? '' : (f.startsWith('55') && f.length >= 12 ? f : '55' + f); };\nconst _status = s => { const t = _sem(s);   // texto livre da planilha -> situação\n  if (!t || ['agendado', 'pendente', 'novo', 'marcado'].includes(t)) return 'novo';\n  if (t.includes('sem resposta')) return 'sem_resposta'; if (t.startsWith('aguard')) return 'aguardando';\n  if (t.startsWith('confirm')) return 'confirmado'; if (t.startsWith('remarc') || t.startsWith('reagend')) return 'remarcar';\n  if (t.startsWith('cancel') || t.startsWith('desmarc')) return 'cancelado'; if (t.startsWith('erro')) return 'erro';\n  return 'outro'; };   // atendido, faltou, concluído...: o robô não mexe\nconst _quando = (alvo, hoje) => { const dd = Math.round((Date.UTC(Math.floor(alvo / 1e4), Math.floor(alvo / 100) % 100 - 1, alvo % 100) - Date.UTC(Math.floor(hoje / 1e4), Math.floor(hoje / 100) % 100 - 1, hoje % 100)) / 864e5);\n  return dd === 0 ? 'hoje' : dd === 1 ? 'amanhã' : `no dia ${_numData(alvo).slice(0, 5)}`; };\nconst _vars = (r, cfg, hojeN) => { const dn = _dataNum(r.data); const nc = String(r.nome || '').trim();\n  return { nome: nc.split(/\\s+/)[0] || 'tudo bem', nome_completo: nc, data: _numData(dn), hora: _hora(r.hora), servico: String(r.servico || '').trim(),\n           servico_tr: String(r.servico || '').trim() ? ' – ' + String(r.servico).trim() : '',\n           linha_servico: String(r.servico || '').trim() ? '\\n💼 *Serviço:* ' + String(r.servico).trim() : '',\n           apresentacao: cfg.assistente ? `Sou ${cfg.assistente} da *${cfg.empresa}*.\\n` : '',\n           bloco_local: (cfg.endereco || cfg.telefone) ? `\\n📍 *Local do atendimento*\\n${cfg.empresa}${cfg.endereco ? '\\n' + cfg.endereco : ''}${cfg.telefone ? '\\n📞 ' + cfg.telefone : ''}\\n` : '',\n           bloco_orientacoes: cfg.orientacoes ? `\\n${cfg.orientacoes}\\n` : '',\n           rodape: cfg.rodape || cfg.empresa,\n           opcoes: '*1* – ✅ *_Confirmar presença_*\\n*2* – 🔁 *_Remarcar_*\\n*3* – ❌ *_Cancelar_*',\n           empresa: cfg.empresa, quando: _quando(dn, hojeN), prazo: _hTxt(cfg.hora_prazo) }; };\n\n// Aplica a escolha do cliente nas linhas dele que estão aguardando resposta. Não precisa mexer aqui.\nconst cfg = $('⚙️ CONFIG').first().json; const T = cfg.textos || {}; const ad = cfg.avisar_dono || {};\nconst q = $('É resposta da agenda?').first().json;\nconst agora = Date.now(); const d = _sp(agora); const hojeN = _diaNum(d);\nconst p2 = n => String(n).padStart(2, '0');\nconst carimbo = `${p2(d.getDate())}/${p2(d.getMonth() + 1)} ${p2(d.getHours())}:${p2(d.getMinutes())}`;\nconst linhas = $input.all().map(i => i.json).filter(r => r.row_number && _numero(r.whatsapp).slice(-8) === q.f8 && _dataNum(r.data) >= hojeN\n  && ['aguardando', 'sem_resposta'].includes(_status(r.status)))\n  .sort((x, y) => _dataNum(x.data) - _dataNum(y.data) || _hora(x.hora).localeCompare(_hora(y.hora)));\nif (!linhas.length) return [{ json: { _tratado: false } }];\n// responde sobre o horário mais próximo; se houver outros no mesmo dia, entram juntos\nconst dia = _dataNum(linhas[0].data); const alvo = linhas.filter(r => _dataNum(r.data) === dia);\nconst sit = _status(alvo[0].status);\nconst v = _vars(alvo[0], cfg, hojeN); v.hora = alvo.map(r => _hora(r.hora)).join(' e ');\nconst servs = [...new Set(alvo.map(r => String(r.servico || '').trim()).filter(Boolean))]; v.servico = servs.join(' + ');\nlet novo, resposta, aviso = '', pausar = false;\nconst quem = `${v.nome_completo} (wa.me/${q.fone})`, oque = `${v.data} às ${v.hora}${v.servico ? ' – ' + v.servico : ''}`;\nif (sit === 'aguardando') {\n  if (q.escolha === 'confirmar') { novo = 'confirmado'; resposta = T.resp_confirmado; if (ad.confirmou) aviso = `✅ *Confirmou:* ${quem}\\n${oque}`; }\n  if (q.escolha === 'remarcar') { novo = 'remarcar'; resposta = T.resp_remarcar; pausar = true; if (ad.remarcar) aviso = `🔁 *Quer REMARCAR:* ${quem}\\nHorário atual: ${oque}\\n👉 Combine o novo horário com o cliente e atualize a planilha.`; }\n  if (q.escolha === 'cancelar') { novo = 'cancelado'; resposta = T.resp_cancelado; if (ad.cancelou) aviso = `❌ *Cancelou:* ${quem}\\n${oque} – horário livre.`; }\n} else {   // horário já liberado por falta de resposta\n  if (q.escolha === 'cancelar') { novo = ''; resposta = T.resp_cancelado; }\n  else { novo = 'remarcar'; resposta = T.resp_remarcar_depois; pausar = true;\n         if (ad.remarcar) aviso = `🔁 *Quer REMARCAR* (respondeu depois do prazo; o horário já tinha sido liberado): ${quem}\\nEra: ${oque}`; }\n}\nconst _resposta = _encher(resposta, v), _aviso = aviso;\nreturn alvo.map(r => ({ json: { row_number: r.row_number, ...(novo ? { status: novo } : {}), respondido_em: `${carimbo} (${q.escolha})`,\n  _tratado: true, _resposta, _aviso, _pausar: pausar } }));"
+      },
+      "id": "72737453-d5fe-4e73-996d-e81e33867ec8",
+      "name": "Aplicar resposta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json._tratado }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "752d9db9-f276-4f92-b32a-07f0dbee90bc",
+      "name": "Achou o horário?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('⚙️ CONFIG').first().json.planilha_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('⚙️ CONFIG').first().json.aba }}"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "row_number"
+          ],
+          "schema": []
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "4054618b-3024-494c-8dcb-4ba105b73832",
+      "name": "Gravar resposta",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1540,
+        260
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "options": {},
+        "responseBody": "={{ JSON.stringify({ tratado: true, resposta: $('Aplicar resposta').first().json._resposta, aviso_dono: $('Aplicar resposta').first().json._aviso + ($('Gravar resposta').first().json.error ? '\\n⚠️ Não consegui gravar na planilha – atualize à mão.' : ''), pausar: $('Aplicar resposta').first().json._pausar }) }}"
+      },
+      "id": "e856b6f2-668d-4546-b040-76bb5c551fda",
+      "name": "Responder: tratado",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "options": {},
+        "responseBody": "={{ JSON.stringify({ tratado: false }) }}"
+      },
+      "id": "85b2d7e2-f895-4f77-a87c-6022ea15410b",
+      "name": "Responder: não é da agenda",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        520
+      ]
+    }
+  ],
+  "connections": {
+    "A cada 15 min": {
+      "main": [
+        [
+          {
+            "node": "⚙️ CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resposta do cliente": {
+      "main": [
+        [
+          {
+            "node": "⚙️ CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⚙️ CONFIG": {
+      "main": [
+        [
+          {
+            "node": "Na janela?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "É resposta da agenda?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Na janela?": {
+      "main": [
+        [
+          {
+            "node": "Quem sou eu",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quem sou eu": {
+      "main": [
+        [
+          {
+            "node": "Ler planilha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler planilha": {
+      "main": [
+        [
+          {
+            "node": "Decidir etapas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decidir etapas": {
+      "main": [
+        [
+          {
+            "node": "Conferir número",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conferir número": {
+      "main": [
+        [
+          {
+            "node": "Montar envio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar envio": {
+      "main": [
+        [
+          {
+            "node": "Enviar WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Registrar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar": {
+      "main": [
+        [
+          {
+            "node": "Atualizar planilha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "É resposta da agenda?": {
+      "main": [
+        [
+          {
+            "node": "Tratar?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tratar?": {
+      "main": [
+        [
+          {
+            "node": "Ler planilha (resposta)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder: não é da agenda",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler planilha (resposta)": {
+      "main": [
+        [
+          {
+            "node": "Aplicar resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aplicar resposta": {
+      "main": [
+        [
+          {
+            "node": "Achou o horário?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Achou o horário?": {
+      "main": [
+        [
+          {
+            "node": "Gravar resposta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder: não é da agenda",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gravar resposta": {
+      "main": [
+        [
+          {
+            "node": "Responder: tratado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {}
+}

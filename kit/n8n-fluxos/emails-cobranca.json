@@ -1,0 +1,239 @@
+{
+  "id": "CjbEmailsCobranca1",
+  "name": "Cajubyte – E-mails de cobrança e recibo (MODELO)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## ✉️💰 E-mails de cobrança + recibo automático\n**Recibo:** quando a linha fica **pago = SIM** (você, ou o robô do Asaas), o cliente recebe o recibo por e-mail.\n**Cobrança:** lembrete educado antes, no dia e depois do vencimento, com botão **Pagar agora** (link_pagamento).\n\nUsa a mesma planilha da cobrança no WhatsApp e do Asaas. Precisa da coluna **email**.\nCredencial: **Google Sheets**. Os e-mails saem pelo **Carteiro**.",
+        "width": 560,
+        "height": 320,
+        "color": 5
+      },
+      "id": "13165917-986d-4e04-9a5c-f01852350df0",
+      "name": "Nota 2d4a",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "5 7-21 * * *"
+            }
+          ]
+        }
+      },
+      "id": "c71ac6e3-4335-42aa-b5c5-05ce073286b0",
+      "name": "Toda hora",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ====== PREENCHA AQUI (uma cópia por empresa) ======\nreturn [{ json: {\n  empresa_id: 'cafe-exemplo', chave: 'TROQUE-ESTA-CHAVE',     // iguais aos do Carteiro\n  carteiro_url: 'http://localhost:5678/webhook/cajubyte-carteiro',\n  planilha_id: 'COLE_AQUI_O_ID_DA_PLANILHA',\n  aba: 'Cobrancas',  // colunas: cliente | email | descricao | valor | vencimento | pago (SIM/NÃO) | link_pagamento | cpf_cnpj | pago_em | forma\n                     // o robô cria: email_cobranca_ultimo | recibo_enviado_em | recibo_numero\n  hora_envio: 9,               // cobranças saem nesta hora (recibos saem a qualquer hora, logo depois do pagamento)\n  dias: [-3, 0, 3, 7],         // -3 = 3 dias antes · 0 = no dia · 3 e 7 = dias de atraso\n  recibo: true, prefixo_recibo: 'REC', forma_padrao: 'Pix',\n  somente_emails: [],          // MODO TESTE: ex. ['seu@email.com']. Vazio = todos\n}}];"
+      },
+      "id": "0e22b451-ba40-482e-bedb-3560badfa06d",
+      "name": "⚙️ CONFIG",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('⚙️ CONFIG').first().json.planilha_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('⚙️ CONFIG').first().json.aba }}"
+        },
+        "options": {}
+      },
+      "id": "095f4ac9-ee4c-4b5c-bd26-aabdaa4cf756",
+      "name": "Ler planilha",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ---- ajudantes (não precisa mexer) ----\nconst _sem = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();\nconst _email = s => String(s ?? '').trim().toLowerCase().split(/[;,\\s]+/).filter(e => /^[^@\\s]+@[^@\\s]+\\.[a-z]{2,}$/.test(e)).slice(0, 3).join(',');\nconst _dataNum = s => { s = String(s ?? '').trim();\n  let m = s.match(/^(\\d{1,2})[\\/.\\-](\\d{1,2})[\\/.\\-](\\d{2,4})/); if (m) { let a = +m[3]; if (a < 100) a += 2000; return a * 10000 + +m[2] * 100 + +m[1]; }\n  m = s.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/); return m ? +m[1] * 10000 + +m[2] * 100 + +m[3] : 0; };\nconst _numData = n => `${String(n % 100).padStart(2, '0')}/${String(Math.floor(n / 100) % 100).padStart(2, '0')}/${Math.floor(n / 10000)}`;\nconst _hora = s => { const m = String(s ?? '').match(/(\\d{1,2})\\s*[:hH]\\s*(\\d{2})?/); return m ? `${m[1].padStart(2, '0')}:${m[2] || '00'}` : ''; };\nconst _iso = (dn, h) => `${Math.floor(dn / 1e4)}-${String(Math.floor(dn / 100) % 100).padStart(2, '0')}-${String(dn % 100).padStart(2, '0')}T${h || '00:00'}:00-03:00`;\nconst _sp = ms => new Date(new Date(ms).toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));\nconst _hojeNum = ms => { const d = _sp(ms); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };\nconst _carimbo = ms => { const d = _sp(ms); return `${_numData(_hojeNum(ms))} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };\nconst _dias = (a, b) => Math.round((Date.UTC(Math.floor(a / 1e4), Math.floor(a / 100) % 100 - 1, a % 100) - Date.UTC(Math.floor(b / 1e4), Math.floor(b / 100) % 100 - 1, b % 100)) / 864e5);\nconst _sim = s => ['sim', 's', 'pago', 'yes', 'x', 'ok'].includes(_sem(s));\n\n// Decide recibos e cobranças. Não precisa mexer aqui.\nconst cfg = $('⚙️ CONFIG').first().json; const gat = $('Toda hora').first().json || {};\nconst agora = (gat.body && gat.body.agora) ? Date.parse(gat.body.agora) : Date.now();\nconst hojeN = _hojeNum(agora); const hora = _sp(agora).getHours(); const carimbo = _carimbo(agora);\nconst saida = [];\nfor (const r of $input.all().map(i => i.json)) {\n  const para = _email(r.email || r['e-mail']); if (!para) continue;\n  if ((cfg.somente_emails || []).length && !cfg.somente_emails.map(_sem).includes(para.split(',')[0])) continue;\n  const nc = String(r.cliente || r.nome || '').trim(); const venc = _dataNum(r.vencimento);\n  const base = { nome_completo: nc, descricao: String(r.descricao || 'sua mensalidade').trim(), valor: r.valor, vencimento: venc ? _numData(venc) : String(r.vencimento || ''),\n                 link_pagamento: String(r.link_pagamento || '').trim(), cpf_cnpj: String(r.cpf_cnpj || '').trim() };\n  if (_sim(r.pago)) {\n    if (cfg.recibo && !r.recibo_enviado_em) {\n      const num = r.recibo_numero || `${cfg.prefixo_recibo}-${Math.floor(hojeN / 100)}-${String(r.row_number).padStart(4, '0')}`;\n      saida.push({ json: { row_number: r.row_number, modelo: 'recibo', para, dados: { ...base, numero_recibo: num,\n        data_pagamento: String(r.pago_em || '').trim() || _numData(hojeN), forma_pagamento: String(r.forma || '').trim() || cfg.forma_padrao },\n        marcar: { recibo_enviado_em: carimbo, recibo_numero: num } } });\n    }\n    continue;\n  }\n  if (!venc || hora !== Number(cfg.hora_envio)) continue;\n  const d = _dias(hojeN, venc); if (!(cfg.dias || []).map(Number).includes(d)) continue;\n  const marca = `${base.vencimento}:${d}`; if (String(r.email_cobranca_ultimo || '') === marca) continue;\n  saida.push({ json: { row_number: r.row_number, modelo: d < 0 ? 'cobranca_antes' : d === 0 ? 'cobranca_hoje' : 'cobranca_atraso', para,\n    dados: { ...base, dias_atraso: Math.max(d, 0) }, marcar: { email_cobranca_ultimo: marca } } });\n}\nreturn saida;"
+      },
+      "id": "2c319d72-f82f-4be4-bac0-e118ee626cf0",
+      "name": "Decidir e-mails",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('⚙️ CONFIG').first().json.carteiro_url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ empresa: $('⚙️ CONFIG').first().json.empresa_id, chave: $('⚙️ CONFIG').first().json.chave, modelo: $json.modelo, para: $json.para, copia: $json.copia || '', dados: $json.dados }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "92c61cee-b752-40ee-ba46-3036bdf25b01",
+      "name": "Mandar pelo Carteiro",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Anota na planilha só o que foi enviado com sucesso (o que falhou tenta de novo na próxima vez). Sem modelo = só anota. Não precisa mexer aqui.\nconst pedidos = $('Decidir e-mails').all(); const resp = $input.all();\nreturn pedidos.map((p, i) => (!p.json.modelo || ((resp[i] || {}).json || {}).ok === true) ? { json: { row_number: p.json.row_number, ...p.json.marcar } } : null).filter(Boolean);"
+      },
+      "id": "d9cc3195-e4b2-4223-b736-fb612eba14d8",
+      "name": "Anotar enviados",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('⚙️ CONFIG').first().json.planilha_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('⚙️ CONFIG').first().json.aba }}"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "row_number"
+          ],
+          "schema": []
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "handlingExtraData": "insertInNewColumn"
+        }
+      },
+      "id": "7963cd72-b4b9-4d55-8644-acb1c990d7e3",
+      "name": "Atualizar planilha",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1320,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    }
+  ],
+  "connections": {
+    "Toda hora": {
+      "main": [
+        [
+          {
+            "node": "⚙️ CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⚙️ CONFIG": {
+      "main": [
+        [
+          {
+            "node": "Ler planilha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler planilha": {
+      "main": [
+        [
+          {
+            "node": "Decidir e-mails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decidir e-mails": {
+      "main": [
+        [
+          {
+            "node": "Mandar pelo Carteiro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mandar pelo Carteiro": {
+      "main": [
+        [
+          {
+            "node": "Anotar enviados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anotar enviados": {
+      "main": [
+        [
+          {
+            "node": "Atualizar planilha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {}
+}

@@ -1,0 +1,19 @@
+- greeting:
+    text_size: xl
+    text: Servidor Cajubyte
+- resources:
+    cpu: true
+    memory: true
+    cputemp: true
+    uptime: true
+    units: metric
+- resources:
+    label: Sistema
+    disk: /
+- resources:
+    label: Dados (HD)
+    disk: /srv/dados
+- datetime:
+    text_size: md
+    locale: pt-BR
+    format: {dateStyle: long, timeStyle: short}

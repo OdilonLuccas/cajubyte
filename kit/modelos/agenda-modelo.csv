@@ -1,0 +1,4 @@
+data,hora,nome,whatsapp,servico,status,perguntado_em,respondido_em,lembrete_em,obs
+10/12/2026,09:00,Maria Souza,(79) 99999-0001,Corte,,,,,
+10/12/2026,14:30,João Lima,(79) 99999-0002,Barba,confirmado,,,,
+11/12/2026,10:00,Ana Costa,(79) 99999-0003,Escova,,,,,

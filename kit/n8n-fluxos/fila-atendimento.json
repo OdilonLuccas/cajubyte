@@ -1,0 +1,171 @@
+{
+  "id": "CjbFilaAtendimento",
+  "name": "Cajubyte – Fila do atendente (painel)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 🙋 Fila do atendente\nQuando o cliente escolhe **Falar com uma pessoa** no atendente, ele entra nesta fila e recebe a **posição** e o **tempo estimado**.\nQuando alguém da equipe responde pelo celular, ele sai da fila sozinho (ou clique **Atendido** no painel).\n\n**Painel:** `https://SEU-N8N/webhook/fila-atendimento?chave=SUA-CHAVE` (abra no PC da recepção ou use a extensão).\n1. Preencha o **⚙️ CONFIG** (troque a chave!).\n2. No atendente, preencha `fila_url` e `fila_chave`.\n3. Ative os dois fluxos.\n\nVários clientes no mesmo n8n: troque o caminho dos 2 webhooks (ex.: `fila-cafe` e `fila-cafe-acao`).",
+        "width": 520,
+        "height": 320,
+        "color": 5
+      },
+      "id": "132b710d-37db-4567-8877-3a8fa8f0a61a",
+      "name": "Nota 8737",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "fila-atendimento",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "7dfd6aac-b616-422c-a957-2c26b8799345",
+      "name": "Painel / dados (GET)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "9d37ffff-5ab2-56d3-b7f1-fbe17352d531"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "fila-atendimento-acao",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "a6a9062f-afb2-4f25-b08f-c4595bc28395",
+      "name": "Ações (POST)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "webhookId": "2a42003e-5a0b-5941-9d74-34d16eb5f6e3"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ====== PREENCHA AQUI ======\nreturn [{ json: {\n  // Cada empresa tem a SUA chave (longa e aleatória: `openssl rand -hex 16`). Com a chave de uma empresa\n  // só se vê e só se mexe na fila DELA. Use a mesma chave no atendente dessa empresa (fila_chave) e na extensão.\n  empresas: [\n    { id: 'cafe-exemplo', nome: 'Café Exemplo', chave: 'TROQUE-ESTA-CHAVE' },\n  ],\n  atendentes: 1,                // quantas pessoas atendem ao mesmo tempo (divide a estimativa)\n  media_ultimos: 20,            // a espera média usa os últimos N atendimentos\n  alerta_amarelo_min: 5,        // cartão fica amarelo depois de X min esperando\n  alerta_vermelho_min: 15,      // e vermelho (piscando) depois de Y min\n  expira_horas: 8,              // quem ficou esquecido na fila sai sozinho depois disso (não conta na média)\n  desfazer_ate_min: 60,         // até quantos minutos depois dá para desfazer um \"Atendido\"/\"remover\"\n  historico_max: 2000,          // quantos registros o histórico guarda (os mais antigos saem)\n  // ---- SUSPENSÃO (cliente com mensalidade atrasada) ----\n  situacao_url: 'http://localhost:5678/webhook/cajubyte-situacao',  // robô \"Situação dos clientes\" (não mude)\n  situacao_segredo: 'TROQUE-ESTE-SEGREDO',   // o mesmo segredo do robô \"Situação dos clientes\"\n  entrada: $input.first().json,\n}}];"
+      },
+      "id": "0109a8ef-4724-463f-9048-dd5edc715c5d",
+      "name": "⚙️ CONFIG",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Guarda a fila e calcula os tempos. Não precisa mexer aqui.\nconst cfg = $input.first().json; const w = cfg.entrada || {};\nconst q = { ...(w.query || {}), ...(w.body && typeof w.body === 'object' ? w.body : {}) };\n// IMPORTANTE: só consultar (painel a cada 5 s, extensão a cada 20 s) NÃO pode gravar nada na memória do robô.\n// O n8n regrava a memória inteira no fim de toda execução que mexe nela; uma consulta que gravasse\n// apagaria quem entrou na fila no mesmo instante. Por isso, abaixo, só se escreve quando algo muda de verdade.\nconst G = $getWorkflowStaticData('global'); if (!G.filas) G.filas = {}; if (!G.falhas) G.falhas = {};\nconst LEITURA = ['painel', 'dados', 'historico'].includes(q.acao || 'painel');\nconst agora = Date.now();\nconst resp = (o, status = 200, ctype = 'application/json; charset=utf-8') =>\n  [{ json: { status, ctype, corpo: typeof o === 'string' ? o : JSON.stringify(o) } }];\n// --- segurança: chave por empresa + bloqueio de quem erra muito ---\nconst h = w.headers || {};\n// IP de quem chamou: o do Cloudflare ou o ÚLTIMO do x-forwarded-for (posto pelo nosso proxy; o 1º pode ser falsificado).\n// Chamadas internas (atendente → fila, sem proxy) não entram no bloqueio.\nconst xff = String(h['x-forwarded-for'] || '').split(',').map(x => x.trim()).filter(Boolean);\nconst ip = String(h['cf-connecting-ip'] || xff[xff.length - 1] || '');\nconst f = ip ? G.falhas[ip] : null;\nif (f && f.ate > agora) return resp({ erro: 'muitas tentativas erradas; tente mais tarde' }, 429);\nconst iguais = (a, b) => { a = String(a); b = String(b); let d = a.length ^ b.length; for (let i = 0; i < Math.max(a.length, b.length); i++) d |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0); return d === 0; };\nconst emp = (cfg.empresas || []).find(e => e.chave && e.chave.length >= 16 && e.chave !== 'TROQUE-ESTA-CHAVE' && iguais(e.chave, q.chave || ''));\nif (!emp) {\n  const r = (f && agora - f.desde < 15 * 60e3) ? f : { n: 0, desde: agora };\n  r.n++; if (r.n >= 10) r.ate = agora + 15 * 60e3; if (ip) G.falhas[ip] = r;\n  return resp({ erro: 'chave inválida' }, 401);\n}\nif (ip && G.falhas[ip]) delete G.falhas[ip];\nfor (const k of Object.keys(G.falhas)) if (agora - G.falhas[k].desde > 3600e3) delete G.falhas[k];   // só apaga se houver antigos\n// --- empresa suspensa (mensalidade atrasada): painel mostra o aviso e a fila não aceita ninguém ---\nconst _norm = (t) => String(t || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');\nconst _G = $getWorkflowStaticData('global');\nconst estaSuspenso = async (nome) => {\n  if (!cfg.situacao_url || !cfg.situacao_segredo || cfg.situacao_segredo === 'TROQUE-ESTE-SEGREDO') return false;\n  // consultas renovam a memória da situação no máximo a cada 5 min; ações (entrar, atendido...) a cada 1 min\n  if (!_G.sit || Date.now() - _G.sit.em > (LEITURA ? 300e3 : 60e3)) {\n    try {\n      const r = await this.helpers.httpRequest({ method: 'POST', url: cfg.situacao_url, json: true, timeout: 4000,\n        body: { segredo: cfg.situacao_segredo, acao: 'consultar' } });\n      _G.sit = { em: Date.now(), lista: r.suspensos || [] };\n    } catch (err) { if (!_G.sit) return false; }\n  }\n  return (_G.sit.lista || []).includes(_norm(nome));\n};\nif (await estaSuspenso(emp.nome)) {\n  if ((q.acao || 'painel') === 'painel') return resp('<!doctype html><meta charset=\"utf-8\"><title>Serviço suspenso</title>' +\n    '<body style=\"font-family:sans-serif;background:#FFF6E9;color:#12263F;text-align:center;padding:60px 20px\">' +\n    '<h1>⛔ Fila suspensa</h1><p>O serviço de fila de atendimento está suspenso por pendência na mensalidade.</p>' +\n    '<p>Fale com a Cajubyte para reativar.</p></body>', 403, 'text/html; charset=utf-8');\n  return resp({ ok: false, suspenso: true, erro: 'Serviço suspenso por pendência na mensalidade. Fale com a Cajubyte.' }, 403);\n}\nlet st = G.filas[emp.id];   // a fila SÓ desta empresa\nif (!st) { st = { fila: [], hist: [] }; if (!LEITURA) G.filas[emp.id] = st; }\ncfg.empresa = emp.nome;\nconst acao = q.acao || 'painel';\nif (acao === 'painel') return resp(\"<!DOCTYPE html>\\n<html lang=\\\"pt-BR\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<meta name=\\\"viewport\\\" content=\\\"width=device-width, initial-scale=1\\\">\\n<title>Fila de atendimento</title>\\n<style>\\n  :root { --navy:#12263F; --caju:#E8542F; --amarelo:#F6B21A; --creme:#FFF7EC; --verde:#2BB673; --cinza:#6b7280; }\\n  * { box-sizing: border-box; }\\n  body { margin:0; font-family: system-ui, -apple-system, \\\"Segoe UI\\\", Roboto, sans-serif; background: var(--creme); color: var(--navy); }\\n  header { background: var(--navy); color: var(--creme); padding: 12px 16px; display:flex; align-items:center; gap:12px; position: sticky; top:0; z-index:2; }\\n  header h1 { font-size: 18px; margin:0; flex:1; }\\n  header h1 b { color: var(--amarelo); }\\n  .contador { background: var(--caju); color:#fff; border-radius: 999px; min-width: 34px; height: 34px; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:18px; padding: 0 10px; }\\n  .contador.zero { background: var(--verde); }\\n  .stats { display:grid; grid-template-columns: repeat(3, 1fr); gap:8px; padding: 12px 16px 4px; }\\n  .stat { background:#fff; border-radius:12px; padding:10px 12px; box-shadow: 0 1px 3px rgba(18,38,63,.08); }\\n  .stat .v { font-size: 22px; font-weight: 800; }\\n  .stat .r { font-size: 12px; color: var(--cinza); }\\n  main { padding: 8px 16px 24px; display:flex; flex-direction:column; gap:10px; }\\n  .vazio { text-align:center; color: var(--cinza); padding: 40px 10px; font-size: 16px; }\\n  .card { background:#fff; border-radius:14px; padding:12px 14px; display:grid; grid-template-columns: 40px 1fr auto; gap:10px; align-items:center;\\n          border-left: 6px solid var(--verde); box-shadow: 0 1px 3px rgba(18,38,63,.1); }\\n  .card.amarelo { border-left-color: var(--amarelo); }\\n  .card.vermelho { border-left-color: var(--caju); animation: pisca 1.6s ease-in-out infinite; }\\n  @keyframes pisca { 50% { box-shadow: 0 0 0 4px rgba(232,84,47,.25); } }\\n  .pos { font-size: 22px; font-weight: 800; text-align:center; }\\n  .nome { font-weight: 700; font-size: 16px; }\\n  .det { font-size: 13px; color: var(--cinza); margin-top:2px; }\\n  .msg { font-size: 13px; margin-top:4px; white-space: nowrap; overflow:hidden; text-overflow: ellipsis; max-width: 100%; }\\n  .tempo { font-weight: 700; }\\n  .acoes { display:flex; flex-direction:column; gap:6px; }\\n  button, .btn { border:0; border-radius: 10px; padding: 8px 12px; font-weight:700; cursor:pointer; font-size: 14px; text-decoration:none; text-align:center; }\\n  .ok { background: var(--navy); color: var(--creme); }\\n  .wa { background: #e8f7ef; color: #137a45; }\\n  .sair { background: transparent; color: var(--cinza); font-weight: 500; padding: 2px; font-size: 12px; }\\n  .barra { display:flex; gap:8px; padding: 0 16px; font-size: 13px; color: var(--cinza); align-items:center; }\\n  .barra label { display:flex; gap:4px; align-items:center; cursor:pointer; }\\n  .erro { background: #fdecea; color: #8a1c0e; margin: 10px 16px 0; padding: 10px; border-radius: 10px; display:none; }\\n  .abas { display:flex; gap:6px; padding: 10px 16px 0; }\\n  .abas button { background:#fff; color: var(--navy); font-weight:600; }\\n  .abas button.ativa { background: var(--navy); color: var(--creme); }\\n  .aviso { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--navy); color: var(--creme);\\n           border-radius: 12px; padding: 10px 12px 10px 16px; display:none; gap:12px; align-items:center; box-shadow: 0 4px 16px rgba(0,0,0,.3);\\n           max-width: calc(100% - 24px); z-index: 10; font-size: 14px; }\\n  .aviso button { background: var(--caju); color:#fff; }\\n  .filtros { display:flex; gap:6px; flex-wrap: wrap; align-items:center; font-size:13px; color: var(--cinza); }\\n  .filtros button { background:#fff; color: var(--navy); font-weight:500; padding:6px 10px; font-size:13px; }\\n  .filtros button.ativa { background: var(--caju); color:#fff; }\\n  .resumo { font-size: 13px; color: var(--cinza); }\\n  .hist { background:#fff; border-radius:12px; padding:10px 12px; display:grid; grid-template-columns: 1fr auto; gap:8px; align-items:center;\\n          box-shadow: 0 1px 3px rgba(18,38,63,.08); }\\n  .hist.desfeito { opacity:.5; }\\n  .selo { display:inline-block; border-radius: 8px; padding: 1px 8px; font-size: 12px; font-weight: 700; margin-left: 6px; }\\n  .s-atendido { background:#e8f7ef; color:#137a45; } .s-removido { background:#eee; color:#555; } .s-expirou { background:#fff4d6; color:#8a6200; }\\n  .voltar { background: transparent; color: var(--caju); border: 1px solid var(--caju); font-size: 12px; padding: 4px 8px; }\\n  @media (max-width: 420px) { .stats { grid-template-columns: 1fr 1fr; } .stat:last-child { grid-column: span 2; } }\\n</style>\\n</head>\\n<body>\\n<header>\\n  <h1>Fila de <b>atendimento</b> <span id=\\\"empresa\\\" style=\\\"font-weight:400;font-size:14px;opacity:.8\\\"></span></h1>\\n  <div class=\\\"contador zero\\\" id=\\\"contador\\\" title=\\\"Pessoas esperando\\\">0</div>\\n</header>\\n<div class=\\\"erro\\\" id=\\\"erro\\\"></div>\\n<section class=\\\"stats\\\">\\n  <div class=\\\"stat\\\"><div class=\\\"v\\\" id=\\\"media\\\">\\u2013</div><div class=\\\"r\\\">espera m\\u00e9dia</div></div>\\n  <div class=\\\"stat\\\"><div class=\\\"v\\\" id=\\\"proximo\\\">\\u2013</div><div class=\\\"r\\\">estimativa p/ quem chegar agora</div></div>\\n  <div class=\\\"stat\\\"><div class=\\\"v\\\" id=\\\"hoje\\\">0</div><div class=\\\"r\\\">atendidos hoje</div></div>\\n</section>\\n<div class=\\\"barra\\\">\\n  <label><input type=\\\"checkbox\\\" id=\\\"som\\\" checked> som</label>\\n  <label><input type=\\\"checkbox\\\" id=\\\"notif\\\"> avisos na tela</label>\\n  <span style=\\\"flex:1\\\"></span><span id=\\\"atualizado\\\"></span>\\n</div>\\n<nav class=\\\"abas\\\"><button id=\\\"aba-fila\\\" class=\\\"ativa\\\">Fila</button><button id=\\\"aba-hist\\\">Hist\\u00f3rico</button></nav>\\n<main id=\\\"lista\\\"><div class=\\\"vazio\\\">Carregando\\u2026</div></main>\\n<main id=\\\"historico\\\" style=\\\"display:none\\\">\\n  <div class=\\\"filtros\\\">mostrar:\\n    <button data-dias=\\\"1\\\" class=\\\"ativa\\\">hoje</button><button data-dias=\\\"2\\\">ontem e hoje</button>\\n    <button data-dias=\\\"7\\\">7 dias</button><button data-dias=\\\"30\\\">30 dias</button>\\n    <span style=\\\"flex:1\\\"></span><span class=\\\"resumo\\\" id=\\\"resumo\\\"></span></div>\\n  <div id=\\\"hist-lista\\\" style=\\\"display:flex;flex-direction:column;gap:8px\\\"></div>\\n</main>\\n<div class=\\\"aviso\\\" id=\\\"aviso\\\"><span id=\\\"aviso-txt\\\"></span><button id=\\\"aviso-btn\\\">Desfazer</button></div>\\n<script>\\nconst P = new URLSearchParams(location.search);\\nconst CHAVE = P.get('chave') || '';\\nconst BASE = location.origin + location.pathname;            // .../webhook/fila-atendimento\\nconst ACAO = BASE.replace(/\\\\/?$/, '') + '-acao';            // .../webhook/fila-atendimento-acao\\nlet vistos = null, dados = null, aba = 'fila', dias = 1, tAviso = null, ultimo = null;\\n\\nconst $ = (id) => document.getElementById(id);\\n// o n8n abre esta p\\u00e1gina em modo isolado (sem localStorage): guarda as prefer\\u00eancias s\\u00f3 em mem\\u00f3ria se precisar\\nconst guarda = (() => { try { localStorage.setItem('_t', '1'); return localStorage; } catch (e) { const m = {}; return { getItem: k => m[k] ?? null, setItem: (k, v) => { m[k] = v; } }; } })();\\nconst esc = (t) => String(t ?? '').replace(/[&<>\\\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\\\"':'&quot;'}[c]));\\nconst fmtMin = (m) => m == null ? '\\u2013' : (m < 1 ? '< 1 min' : (m < 60 ? Math.round(m) + ' min' : Math.floor(m/60) + ' h ' + Math.round(m % 60) + ' min'));\\nconst desde = (ms) => (Date.now() - ms) / 60000;\\n\\n$('som').checked = guarda.getItem('fila_som') !== '0';\\n$('som').onchange = () => guarda.setItem('fila_som', $('som').checked ? '1' : '0');\\ntry { $('notif').checked = ('Notification' in window) && Notification.permission === 'granted'; } catch (e) { $('notif').parentElement.style.display = 'none'; }\\n$('notif').onchange = async () => { if ($('notif').checked && 'Notification' in window) { const r = await Notification.requestPermission(); $('notif').checked = r === 'granted'; } };\\n\\nfunction bip() {\\n  if (!$('som').checked) return;\\n  try { const a = new (window.AudioContext || window.webkitAudioContext)(); [0, .18].forEach((t, i) => {\\n    const o = a.createOscillator(), g = a.createGain(); o.frequency.value = i ? 880 : 660; o.connect(g); g.connect(a.destination);\\n    g.gain.setValueAtTime(.0001, a.currentTime + t); g.gain.exponentialRampToValueAtTime(.3, a.currentTime + t + .02);\\n    g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + t + .16); o.start(a.currentTime + t); o.stop(a.currentTime + t + .17); }); } catch (e) {}\\n}\\n\\nfunction render() {\\n  if (!dados) return;\\n  const f = dados.fila || [];\\n  $('empresa').textContent = dados.empresa ? '\\u00b7 ' + dados.empresa : '';\\n  $('contador').textContent = f.length; $('contador').classList.toggle('zero', !f.length);\\n  document.title = (f.length ? `(${f.length}) ` : '') + 'Fila de atendimento';\\n  $('media').textContent = fmtMin(dados.media_min);\\n  $('proximo').textContent = dados.media_min == null ? '\\u2013' : fmtMin(dados.estimativa_proximo_min);\\n  $('hoje').textContent = dados.atendidos_hoje ?? 0;\\n  $('atualizado').textContent = 'atualizado ' + new Date().toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit', second:'2-digit'});\\n  if (!f.length) { $('lista').innerHTML = '<div class=\\\"vazio\\\">\\u2705 Ningu\\u00e9m esperando agora.</div>'; return; }\\n  $('lista').innerHTML = f.map((p, i) => {\\n    const m = desde(p.entrou), cor = m >= dados.alerta_vermelho_min ? 'vermelho' : (m >= dados.alerta_amarelo_min ? 'amarelo' : '');\\n    const est = dados.media_min == null ? '' : ` \\u00b7 previs\\u00e3o ${fmtMin(Math.max(0, (i + 1) * dados.media_min / dados.atendentes - m))}`;\\n    return `<div class=\\\"card ${cor}\\\">\\n      <div class=\\\"pos\\\">${i + 1}\\u00ba</div>\\n      <div><div class=\\\"nome\\\">${esc(p.nome || 'Cliente')}</div>\\n        <div class=\\\"det\\\">esperando <span class=\\\"tempo\\\">${fmtMin(m)}</span>${est}${p.fone ? ' \\u00b7 ' + esc(p.fone) : ''}</div>\\n        ${p.mensagem ? `<div class=\\\"msg\\\" title=\\\"${esc(p.mensagem)}\\\">\\ud83d\\udcac ${esc(p.mensagem)}</div>` : ''}</div>\\n      <div class=\\\"acoes\\\">\\n        <button class=\\\"ok\\\" data-id=\\\"${esc(p.id)}\\\" data-acao=\\\"atendido\\\">Atendido</button>\\n        ${p.fone ? `<a class=\\\"btn wa\\\" href=\\\"https://wa.me/${esc(p.fone)}\\\" target=\\\"_blank\\\" rel=\\\"noopener\\\">WhatsApp</a>` : ''}\\n        <button class=\\\"sair\\\" data-id=\\\"${esc(p.id)}\\\" data-acao=\\\"remover\\\" title=\\\"Tirar da fila sem contar no tempo m\\u00e9dio\\\">remover</button>\\n      </div></div>`;\\n  }).join('');\\n}\\n\\nasync function carregar() {\\n  try {\\n    const r = await fetch(`${BASE}?acao=dados&chave=${encodeURIComponent(CHAVE)}`, { cache: 'no-store' });\\n    if (!r.ok) throw new Error(r.status === 401 ? 'Chave inv\\u00e1lida: confira o link do painel.' : r.status === 403 ? '\\u26d4 Fila suspensa por pend\\u00eancia na mensalidade. Fale com a Cajubyte.' : 'Erro ' + r.status);\\n    dados = await r.json(); $('erro').style.display = 'none';\\n    const ids = new Set((dados.fila || []).map(p => p.id));\\n    if (vistos) {\\n      const novos = (dados.fila || []).filter(p => !vistos.has(p.id));\\n      if (novos.length) { bip();\\n        if ($('notif').checked && document.hidden) try { novos.forEach(p => new Notification('\\ud83d\\ude4b ' + (p.nome || 'Cliente') + ' quer falar com um atendente', { body: p.mensagem || '', tag: p.id })); } catch (e) {}\\n      }\\n    }\\n    vistos = ids; render();\\n  } catch (e) { $('erro').textContent = '\\u26a0\\ufe0f ' + e.message; $('erro').style.display = 'block'; }\\n}\\n\\nasync function enviar(acao, id) {\\n  const r = await fetch(ACAO, { method: 'POST', headers: { 'Content-Type': 'application/json' },\\n          body: JSON.stringify({ chave: CHAVE, acao, id, por: 'painel' }) });\\n  return r.json().catch(() => ({}));\\n}\\n// aviso com \\\"Desfazer\\\" por 15 s depois de Atendido/remover\\nfunction avisar(txt, id) {\\n  ultimo = id; $('aviso-txt').textContent = txt; $('aviso-btn').style.display = id ? '' : 'none';\\n  $('aviso').style.display = 'flex'; clearTimeout(tAviso); tAviso = setTimeout(() => { $('aviso').style.display = 'none'; ultimo = null; }, id ? 15000 : 4000);\\n}\\n$('aviso-btn').onclick = async () => {\\n  if (!ultimo) return; const id = ultimo; ultimo = null; $('aviso-btn').disabled = true;\\n  try { const r = await enviar('desfazer', id); avisar(r.ok ? '\\u21a9\\ufe0f Pronto: voltou para a fila no mesmo lugar.' : '\\u26a0\\ufe0f ' + (r.erro || 'n\\u00e3o deu para desfazer'), null); }\\n  catch (e) { avisar('\\u26a0\\ufe0f Sem conex\\u00e3o. Tente de novo pelo Hist\\u00f3rico.', null); }\\n  $('aviso-btn').disabled = false; carregar(); if (aba === 'hist') carregarHist();\\n};\\ndocument.addEventListener('click', async (ev) => {\\n  const b = ev.target.closest('button[data-acao]'); if (!b) return;\\n  b.disabled = true;\\n  try {\\n    const r = await enviar(b.dataset.acao, b.dataset.id);\\n    if (b.dataset.acao === 'desfazer') avisar(r.ok ? '\\u21a9\\ufe0f Voltou para a fila.' : '\\u26a0\\ufe0f ' + (r.erro || 'n\\u00e3o deu para desfazer'), null);\\n    else if (r.desfazer) avisar((r.desfazer.resultado === 'atendido' ? '\\u2705 ' : '\\ud83d\\uddd1\\ufe0f ') + (r.desfazer.nome || 'Cliente') +\\n                                 (r.desfazer.resultado === 'atendido' ? ' marcado como atendido.' : ' removido da fila.'), r.desfazer.id);\\n  } catch (e) { avisar('\\u26a0\\ufe0f Sem conex\\u00e3o com o servidor.', null); }\\n  carregar(); if (aba === 'hist') carregarHist();\\n});\\n\\n// ---- Hist\\u00f3rico ----\\nconst hora = (ms) => new Date(ms).toLocaleString('pt-BR', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' });\\nconst ROTULO = { atendido: 'atendido', removido: 'removido', expirou: 'expirou' };\\nconst QUEM = { painel: 'pelo painel', celular: 'respondido no WhatsApp', 'autom\\u00e1tico': 'autom\\u00e1tico' };\\nasync function carregarHist() {\\n  try {\\n    const r = await fetch(`${BASE}?acao=historico&dias=${dias}&chave=${encodeURIComponent(CHAVE)}`, { cache: 'no-store' });\\n    if (!r.ok) throw new Error('Erro ' + r.status);\\n    const d = await r.json(), h = d.historico || [], lim = (d.desfazer_ate_min || 60) * 60000;\\n    const ok = h.filter(x => x.resultado === 'atendido' && !x.desfeito);\\n    const media = ok.length ? ok.reduce((a, x) => a + (x.saiu - x.entrou), 0) / ok.length / 60000 : null;\\n    $('resumo').textContent = `${ok.length} atendidos \\u00b7 ${h.filter(x => x.resultado === 'removido' && !x.desfeito).length} removidos \\u00b7 ` +\\n      `${h.filter(x => x.resultado === 'expirou').length} expiraram \\u00b7 espera m\\u00e9dia ${fmtMin(media)}`;\\n    if (!h.length) { $('hist-lista').innerHTML = '<div class=\\\"vazio\\\">Nada no per\\u00edodo.</div>'; return; }\\n    $('hist-lista').innerHTML = h.map(x => {\\n      const pode = !x.desfeito && x.resultado !== 'expirou' && Date.now() - x.saiu < lim;\\n      return `<div class=\\\"hist ${x.desfeito ? 'desfeito' : ''}\\\">\\n        <div><div class=\\\"nome\\\">${esc(x.nome || 'Cliente')}<span class=\\\"selo s-${esc(x.resultado)}\\\">${x.desfeito ? 'desfeito' : ROTULO[x.resultado] || esc(x.resultado)}</span></div>\\n          <div class=\\\"det\\\">chegou ${hora(x.entrou)} \\u00b7 saiu ${hora(x.saiu)} \\u00b7 esperou <b>${fmtMin((x.saiu - x.entrou) / 60000)}</b> \\u00b7 ${esc(QUEM[x.por] || x.por || '')}${x.fone ? ' \\u00b7 ' + esc(x.fone) : ''}</div>\\n          ${x.mensagem ? `<div class=\\\"msg\\\" title=\\\"${esc(x.mensagem)}\\\">\\ud83d\\udcac ${esc(x.mensagem)}</div>` : ''}</div>\\n        <div>${pode ? `<button class=\\\"voltar\\\" data-acao=\\\"desfazer\\\" data-id=\\\"${esc(x.id)}\\\" title=\\\"Clicou sem querer? Devolve a pessoa para a fila\\\">\\u21a9\\ufe0f Voltar para a fila</button>` : ''}</div>\\n      </div>`;\\n    }).join('');\\n  } catch (e) { $('hist-lista').innerHTML = `<div class=\\\"vazio\\\">\\u26a0\\ufe0f ${esc(e.message)}</div>`; }\\n}\\nfunction mostrarAba(a) {\\n  aba = a; $('aba-fila').classList.toggle('ativa', a === 'fila'); $('aba-hist').classList.toggle('ativa', a === 'hist');\\n  $('lista').style.display = a === 'fila' ? '' : 'none'; $('historico').style.display = a === 'hist' ? '' : 'none';\\n  if (a === 'hist') carregarHist();\\n}\\n$('aba-fila').onclick = () => mostrarAba('fila'); $('aba-hist').onclick = () => mostrarAba('hist');\\ndocument.querySelectorAll('.filtros button').forEach(b => b.onclick = () => {\\n  document.querySelectorAll('.filtros button').forEach(x => x.classList.toggle('ativa', x === b)); dias = Number(b.dataset.dias); carregarHist();\\n});\\nsetInterval(() => { if (aba === 'hist') carregarHist(); }, 30000);\\ncarregar(); setInterval(carregar, 5000); setInterval(render, 20000);\\n</script>\\n</body>\\n</html>\\n\", 200, 'text/html; charset=utf-8');\n\n// histórico: { id, chat, nome, fone, mensagem, entrou, saiu, resultado: atendido|removido|expirou, por, desfeito }\nconst registra = (p, resultado) => {\n  st.hist.push({ id: p.id, chat: p.chat, nome: p.nome, fone: p.fone, mensagem: p.mensagem, entrou: p.entrou,\n                 saiu: agora, resultado, por: resultado === 'expirou' ? 'automático' : (q.por || 'painel') });\n  st.hist = st.hist.slice(-(cfg.historico_max || 2000));\n};\nconst expirados = st.fila.filter(p => agora - p.entrou >= (cfg.expira_horas || 8) * 3600e3);\nif (expirados.length) {   // raro: só grava quando alguém esquecido na fila passou do tempo\n  for (const x of expirados) registra(x, 'expirou');\n  st.fila = st.fila.filter(p => !expirados.includes(p));\n}\nconst acha = () => st.fila.find(p => (q.id && p.id === q.id) || (q.chat && p.chat === q.chat));\nconst tira = (p) => { st.fila = st.fila.filter(x => x !== p); };\nlet p = null, desfazer = null;\nif (acao === 'entrar') {\n  p = st.fila.find(x => q.chat && x.chat === q.chat);\n  if (!p) { p = { id: agora.toString(36) + Math.random().toString(36).slice(2, 6), chat: q.chat || '', nome: String(q.nome || '').slice(0, 60),\n                  fone: String(q.fone || '').replace(/\\D/g, ''), mensagem: String(q.mensagem || '').slice(0, 200), entrou: agora };\n              st.fila.push(p); }\n} else if (acao === 'atendido' || acao === 'remover') {\n  p = acha(); if (p) { tira(p); registra(p, acao === 'atendido' ? 'atendido' : 'removido'); desfazer = { id: p.id, nome: p.nome, resultado: acao }; }\n} else if (acao === 'desfazer') {\n  // volta a pessoa para a fila, na posição original (pela hora em que entrou); o registro sai das contas\n  const h = [...st.hist].reverse().find(x => x.id === q.id && !x.desfeito && x.resultado !== 'expirou');\n  if (!h) return resp({ ok: false, erro: 'nada para desfazer' }, 404);\n  if (agora - h.saiu > (cfg.desfazer_ate_min || 60) * 60e3) return resp({ ok: false, erro: 'passou do prazo para desfazer' }, 409);\n  h.desfeito = agora; h.desfeito_por = q.por || 'painel';\n  if (!st.fila.some(x => x.id === h.id || (h.chat && x.chat === h.chat))) {\n    st.fila.push({ id: h.id, chat: h.chat, nome: h.nome, fone: h.fone, mensagem: h.mensagem, entrou: h.entrou });\n    st.fila.sort((a, b) => a.entrou - b.entrou);\n  }\n}\n\nconst n = Math.max(1, Number(cfg.atendentes) || 1);\nconst validos = st.hist.filter(h => (h.resultado || 'atendido') === 'atendido' && !h.desfeito);\nconst esperas = validos.slice(-(cfg.media_ultimos || 20)).map(h => (h.saiu - h.entrou) / 60000);\nconst media = esperas.length ? esperas.reduce((a, b) => a + b, 0) / esperas.length : null;\nconst dia = (ms) => new Date(ms).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });\nconst dados = {\n  empresa: cfg.empresa, atendentes: n, agora,\n  media_min: media == null ? null : Math.round(media * 10) / 10,\n  estimativa_proximo_min: media == null ? null : Math.round((st.fila.length + 1) * media / n),\n  atendidos_hoje: validos.filter(h => dia(h.saiu) === dia(agora)).length,\n  desfazer_ate_min: cfg.desfazer_ate_min || 60,\n  alerta_amarelo_min: cfg.alerta_amarelo_min || 5, alerta_vermelho_min: cfg.alerta_vermelho_min || 15,\n  fila: st.fila.map(({ id, nome, fone, mensagem, entrou }) => ({ id, nome, fone, mensagem, entrou })),\n};\nif (acao === 'entrar' && p) {\n  const pos = st.fila.indexOf(p) + 1;\n  const est = media == null ? null : Math.max(1, Math.round(pos * media / n));\n  dados.posicao = pos;\n  dados.texto_posicao = `📋 Você é o *${pos}º* da fila.` + (est ? ` Tempo estimado de espera: *cerca de ${est} min*.` : '');\n}\nif (desfazer) dados.desfazer = desfazer;\nif (acao === 'historico') {\n  // ?dias=1 (hoje) | 2 (hoje e ontem) | 7 | 30\n  const dias = Math.min(90, Math.max(1, Number(q.dias) || 1));\n  const ini = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' })); ini.setHours(0, 0, 0, 0);\n  const desde = agora - ((new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' })) - ini) + (dias - 1) * 864e5);\n  dados.historico = st.hist.filter(h => h.saiu >= desde).reverse()\n    .map(({ id, nome, fone, mensagem, entrou, saiu, resultado, por, desfeito }) =>\n      ({ id, nome, fone, mensagem, entrou, saiu, resultado: resultado || 'atendido', por, desfeito: !!desfeito }));\n}\nreturn resp({ ok: true, ...dados });"
+      },
+      "id": "2fe2d88c-70ba-4c33-8942-db3cadf19e2c",
+      "name": "Fila",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.corpo }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "={{ $json.ctype }}"
+              },
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "id": "7549784e-79b5-440f-9736-e8708431cc89",
+      "name": "Responder",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        680,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Painel / dados (GET)": {
+      "main": [
+        [
+          {
+            "node": "⚙️ CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ações (POST)": {
+      "main": [
+        [
+          {
+            "node": "⚙️ CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⚙️ CONFIG": {
+      "main": [
+        [
+          {
+            "node": "Fila",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fila": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {}
+}

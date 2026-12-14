@@ -1,0 +1,8 @@
+[Unit]
+Description=Backup diário às 03:30
+[Timer]
+OnCalendar=*-*-* 03:30
+Persistent=true
+RandomizedDelaySec=10m
+[Install]
+WantedBy=timers.target

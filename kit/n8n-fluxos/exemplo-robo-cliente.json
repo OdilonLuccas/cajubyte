@@ -1,0 +1,72 @@
+{
+  "id": "CjbExemploCliente",
+  "name": "Cliente Teste – Robô de exemplo",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 🧪 Robô de exemplo de cliente\nSó existe para testar a suspensão: não faz nada (roda 1x por dia e termina).",
+        "width": 380,
+        "height": 160,
+        "color": 5
+      },
+      "id": "0fc1bad9-f172-4522-932c-07270e9faea5",
+      "name": "Nota c73e",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 3 * * *"
+            }
+          ]
+        }
+      },
+      "id": "81008925-8ff0-4c5a-9d75-9bd507e724b0",
+      "name": "1x por dia",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a146b2c8-716e-4d4a-aad2-305e33132b11",
+      "name": "Não faz nada",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "1x por dia": {
+      "main": [
+        [
+          {
+            "node": "Não faz nada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {}
+}

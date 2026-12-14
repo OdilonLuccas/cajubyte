@@ -1,0 +1,9 @@
+.env
+*.key
+*service-account*.json
+config/segredos/
+CREDENCIAIS*
+__pycache__/
+kit/clientes/*
+!kit/clientes/_MODELO/
+kit/fila-atendimento/extensao/config-local.json
